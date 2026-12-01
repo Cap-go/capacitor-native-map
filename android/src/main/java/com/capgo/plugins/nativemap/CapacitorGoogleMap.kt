@@ -485,10 +485,12 @@ class CapacitorNativeMapView(
     }
 
     private fun setClusterManagerRenderer(minClusterSize: Int?) {
-        clusterManager?.renderer = CapacitorClusterManagerRenderer(
+        val map = googleMap ?: return
+        val manager = clusterManager ?: return
+        manager.renderer = CapacitorClusterManagerRenderer(
             delegate.bridge.context,
-            googleMap,
-            clusterManager,
+            map,
+            manager,
             minClusterSize
         )
     }
@@ -506,7 +508,8 @@ class CapacitorNativeMapView(
                 }
 
                 val bridge = delegate.bridge
-                clusterManager = ClusterManager(bridge.context, googleMap)
+                val map = googleMap ?: return@launch
+                clusterManager = ClusterManager(bridge.context, map)
 
                 setClusterManagerRenderer(minClusterSize)
                 setClusterListeners()

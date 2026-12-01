@@ -56,7 +56,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Single API** on iOS, Android, and web (`NativeMap.create`, shared listeners, shared types).
 - **Native map performance** on mobile (platform map views, not a WebView map).
 - **Custom map UI** with `toBack`: render the native map behind a transparent WebView and build controls in HTML.
-- **Capacitor 8** with TypeScript 6 and an example app you can run locally.
+- **Capacitor 9** with TypeScript 6 and an example app you can run locally.
 
 ## Features
 
@@ -79,13 +79,33 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Compatibility
 
+| Plugin version | Capacitor compatibility | Maintained |
+| -------------- | ----------------------- | ---------- |
+| v9.\*.\*       | v9.\*.\*                | ✅          |
+| v8.\*.\*       | v8.\*.\*                | On demand   |
+
+> **Note:** The major version of this plugin follows the major version of Capacitor. Use the version that matches your Capacitor installation (for example, plugin v9 for Capacitor 9).
+
 | Platform | Map engine | API key |
 | --- | --- | --- |
 | **iOS** | Apple MapKit | Not required for the map |
 | **Android** | Google Maps SDK | `GOOGLE_MAPS_API_KEY` in the app manifest |
 | **Web** | Google Maps JavaScript API | `apiKey` + `config.mapId` on `create` |
 
-Requires **Capacitor 8+**. Plugin major version follows Capacitor (this package is **v8**).
+Requires **Capacitor 9+**. Plugin major version follows Capacitor (this package is **v9**).
+
+## Migrating from v8 to v9
+
+v9 of `@capgo/capacitor-native-map` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
+
+```bash
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-native-map@^9.0.0
+npx cap sync
+```
+
+Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
+
+No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Install
 
