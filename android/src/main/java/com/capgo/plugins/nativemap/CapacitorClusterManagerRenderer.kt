@@ -8,14 +8,14 @@ import com.google.maps.android.clustering.view.DefaultClusterRenderer
 
 class CapacitorClusterManagerRenderer(
     context: Context,
-    map: GoogleMap??,
-    clusterManager: ClusterManager<CapacitorNativeMapViewMarker>?,
+    map: GoogleMap,
+    clusterManager: ClusterManager<CapacitorNativeMapViewMarker>,
     minClusterSize: Int?
 ) : DefaultClusterRenderer<CapacitorNativeMapViewMarker>(context, map, clusterManager) {
 
     init {
         if(minClusterSize != null && minClusterSize > 0) {
-            super.setMinClusterSize(minClusterSize)
+            this.minClusterSize = minClusterSize
         }
     }
 

@@ -1055,7 +1055,9 @@ export class NativeMap {
    * @returns
    */
   async setOnCircleClickListener(callback?: MapListenerCallback<CircleClickCallbackData>): Promise<void> {
-    if (this.onCircleClickListener) [this.onCircleClickListener.remove()];
+    if (this.onCircleClickListener) {
+      this.onCircleClickListener.remove();
+    }
 
     if (callback) {
       this.onCircleClickListener = await CapacitorNativeMap.addListener(
