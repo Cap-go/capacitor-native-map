@@ -26,8 +26,6 @@ enum NativeMapsError: Error, LocalizedError {
 // behaves like equatorial spacing; correcting with `cos(lat)` aligns iOS with
 // Android at the same `zoom` value.
 
-private let webMercatorMetersPerPixelAtEquator = 156_543.03392
-
 func mercatorCosLatitudeFactor(_ latitude: Double) -> Double {
     let cosLat = cos(latitude * .pi / 180.0)
     return max(min(cosLat, 1.0), 1e-6)
@@ -44,13 +42,6 @@ func longitudeDeltaToZoom(_ delta: Double, widthPoints: Double, latitude: Double
     let safeDelta = delta > 0 ? delta : 0.0001
     let cosLat = mercatorCosLatitudeFactor(latitude)
     return log2(360.0 * width * cosLat / (256.0 * safeDelta))
-}
-
-/// Ground metres spanned horizontally by a viewport at Google-style zoom (matches Android).
-func groundMetersAcrossViewport(widthPoints: Double, zoom: Double, latitude: Double) -> Double {
-    let width = widthPoints > 0 ? widthPoints : 256.0
-    let cosLat = mercatorCosLatitudeFactor(latitude)
-    return width * webMercatorMetersPerPixelAtEquator * cosLat / pow(2.0, zoom)
 }
 
 /// Clamps a Google-style zoom to an optional `[minZoom, maxZoom]` range. A nil

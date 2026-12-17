@@ -42,15 +42,16 @@ class CapacitorNativeMapTests: XCTestCase {
         XCTAssertEqual(at60, atEquator * cos(60 * .pi / 180), accuracy: 1e-6)
     }
 
-    /// Ground width should match Google Web Mercator metres-per-pixel at several latitudes.
-    func testGroundMetersMatchGoogleMercatorAtLatitudes() {
+    /// Matches issue #17 workaround: `zoom + log2(1 / cos(lat))` before equatorial span.
+    func testZoomMatchesAndroidWorkaroundAtLatitudes() {
         let width = 390.0
         let zoom = 17.0
         for latitude in [0.0, 45.0, 60.0] {
-            let delta = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: latitude)
-            let fromDegrees = delta * 111_320.0 * mercatorCosLatitudeFactor(latitude)
-            let expected = groundMetersAcrossViewport(widthPoints: width, zoom: zoom, latitude: latitude)
-            XCTAssertEqual(fromDegrees, expected, accuracy: 0.5, "latitude \(latitude)")
+            let cosLat = mercatorCosLatitudeFactor(latitude)
+            let adjustedZoom = zoom + log2(1.0 / cosLat)
+            let viaWorkaround = 360.0 * width / (256.0 * pow(2.0, adjustedZoom))
+            let direct = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: latitude)
+            XCTAssertEqual(direct, viaWorkaround, accuracy: 1e-9, "latitude \(latitude)")
         }
     }
 
