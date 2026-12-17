@@ -164,7 +164,22 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
             newMap.toBack = toBack
             maps[id] = newMap
 
-            call.resolve()
+            call.setKeepAlive(true)
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    newMap.awaitMapReady()
+                    if (maps[id] !== newMap) {
+                        throw NativeMapNotAvailable()
+                    }
+                    call.resolve()
+                } catch (e: NativeMapsError) {
+                    handleError(call, e)
+                } catch (e: Exception) {
+                    handleError(call, e)
+                } finally {
+                    call.release(bridge)
+                }
+            }
         } catch (e: NativeMapsError) {
             handleError(call, e)
         } catch (e: Exception) {
