@@ -15,7 +15,11 @@ extension Map {
     /// Must be called on the main thread.
     func currentZoom() -> Double {
         let width = Double(mapView.bounds.width > 0 ? mapView.bounds.width : UIScreen.main.bounds.width)
-        return longitudeDeltaToZoom(mapView.region.span.longitudeDelta, widthPoints: width)
+        return longitudeDeltaToZoom(
+            mapView.region.span.longitudeDelta,
+            widthPoints: width,
+            latitude: mapView.centerCoordinate.latitude
+        )
     }
 
     /// Must be called on the main thread. Shape matches `LatLngBounds` in JS.

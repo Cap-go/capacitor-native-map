@@ -20,21 +20,37 @@ enum NativeMapsError: Error, LocalizedError {
 // MARK: - Zoom <-> region conversion
 //
 // MapKit has no notion of a Google-style integer zoom; it works in region
-// spans. These helpers convert between the two using the web-mercator tile
-// relationship: the whole world (360°) is `256 * 2^zoom` points wide, so a
-// viewport `widthPoints` points wide spans `360 * widthPoints / (256 * 2^zoom)`
-// degrees of longitude. The round trip is approximate - MapKit adjusts spans to
-// the view's aspect ratio - which is fine for the host app's radius estimates.
+// spans. These helpers convert between API zoom and longitude span so the
+// visible scale matches Google Maps / Android (Web Mercator): metres per pixel at
+// the center latitude is `156543.03392 * cos(lat) / 2^zoom`. MapKit otherwise
+// behaves like equatorial spacing; correcting with `cos(lat)` aligns iOS with
+// Android at the same `zoom` value.
 
-func zoomToLongitudeDelta(_ zoom: Double, widthPoints: Double) -> Double {
-    let width = widthPoints > 0 ? widthPoints : 256.0
-    return 360.0 * width / (256.0 * pow(2.0, zoom))
+private let webMercatorMetersPerPixelAtEquator = 156_543.03392
+
+func mercatorCosLatitudeFactor(_ latitude: Double) -> Double {
+    let cosLat = cos(latitude * .pi / 180.0)
+    return max(min(cosLat, 1.0), 1e-6)
 }
 
-func longitudeDeltaToZoom(_ delta: Double, widthPoints: Double) -> Double {
+func zoomToLongitudeDelta(_ zoom: Double, widthPoints: Double, latitude: Double) -> Double {
+    let width = widthPoints > 0 ? widthPoints : 256.0
+    let cosLat = mercatorCosLatitudeFactor(latitude)
+    return 360.0 * width * cosLat / (256.0 * pow(2.0, zoom))
+}
+
+func longitudeDeltaToZoom(_ delta: Double, widthPoints: Double, latitude: Double) -> Double {
     let width = widthPoints > 0 ? widthPoints : 256.0
     let safeDelta = delta > 0 ? delta : 0.0001
-    return log2(360.0 * width / (256.0 * safeDelta))
+    let cosLat = mercatorCosLatitudeFactor(latitude)
+    return log2(360.0 * width * cosLat / (256.0 * safeDelta))
+}
+
+/// Ground metres spanned horizontally by a viewport at Google-style zoom (matches Android).
+func groundMetersAcrossViewport(widthPoints: Double, zoom: Double, latitude: Double) -> Double {
+    let width = widthPoints > 0 ? widthPoints : 256.0
+    let cosLat = mercatorCosLatitudeFactor(latitude)
+    return width * webMercatorMetersPerPixelAtEquator * cosLat / pow(2.0, zoom)
 }
 
 /// Clamps a Google-style zoom to an optional `[minZoom, maxZoom]` range. A nil
@@ -375,7 +391,10 @@ public class Map: NSObject, UIGestureRecognizerDelegate {
 
             let width = Double(mapView.bounds.width > 0 ? mapView.bounds.width : UIScreen.main.bounds.width)
             let height = Double(mapView.bounds.height > 0 ? mapView.bounds.height : UIScreen.main.bounds.height)
-            let lonDelta = min(zoomToLongitudeDelta(clampedZoom, widthPoints: width), 360.0)
+            let lonDelta = min(
+                zoomToLongitudeDelta(clampedZoom, widthPoints: width, latitude: center.latitude),
+                360.0
+            )
             let latDelta = min(lonDelta * (height / max(width, 1)), 180.0)
             let span = MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
             let region = mapView.regionThatFits(MKCoordinateRegion(center: center, span: span))
