@@ -17,7 +17,6 @@ import com.google.android.gms.maps.model.*
 import com.google.maps.android.clustering.Cluster
 import com.google.maps.android.clustering.ClusterManager
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import java.io.InputStream
 import java.net.URL
 
@@ -49,7 +48,7 @@ class CapacitorNativeMapView(
     private val markerIcons = HashMap<String, Bitmap>()
     private var clusterManager: ClusterManager<CapacitorNativeMapViewMarker>? = null
 
-    private val isReadyChannel = Channel<Boolean>()
+    private val mapReadyGate = MapReadyGate()
     private var debounceJob: Job? = null
     private var mapViewParent: FrameLayout? = null
     private var isDestroyed = false
@@ -70,7 +69,11 @@ class CapacitorNativeMapView(
             mapView.onStart()
             mapView.getMapAsync(this@CapacitorNativeMapView)
             mapView.setWillNotDraw(false)
-            isReadyChannel.receive()
+            try {
+                mapReadyGate.awaitReady()
+            } catch (_: NativeMapsError) {
+                return@launch
+            }
             render()
         }
     }
@@ -256,6 +259,7 @@ class CapacitorNativeMapView(
             val job =
                     CoroutineScope(Dispatchers.Main).launch {
                         isDestroyed = true
+                        mapReadyGate.completeFailed(NativeMapNotAvailable())
                         val bridge = delegate.bridge
 
                         val viewToRemove: View? =
@@ -1015,8 +1019,13 @@ class CapacitorNativeMapView(
         mapView.onDestroy()
     }
 
+    suspend fun awaitMapReady() {
+        mapReadyGate.awaitReady()
+    }
+
     override fun onMapReady(map: GoogleMap) {
         if (isDestroyed) {
+            mapReadyGate.completeFailed(NativeMapNotAvailable())
             return
         }
         googleMap = map
@@ -1026,13 +1035,7 @@ class CapacitorNativeMapView(
         data.put("mapId", this@CapacitorNativeMapView.id)
         delegate.notify("onMapReady", data)
 
-        CoroutineScope(Dispatchers.Main).launch {
-            if (isDestroyed) {
-                return@launch
-            }
-            isReadyChannel.send(true)
-            isReadyChannel.close()
-        }
+        mapReadyGate.completeReady()
     }
 
     @SuppressLint("PotentialBehaviorOverride")
