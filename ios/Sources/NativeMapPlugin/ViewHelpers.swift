@@ -25,7 +25,12 @@ extension WKWebView {
 
         if let plugin = WKWebView.touchRoutingPlugin,
            let map = plugin.toBackMap(containing: point, in: self) {
-            if shouldPassTouchThroughToMap(hitView, at: point, in: self, plugin: plugin) {
+            if ToBackTouchPassThrough.shouldPassThrough(
+                hitView: hitView,
+                at: point,
+                in: self,
+                routeTouchToMap: plugin.shouldRouteTouchToMap(at:in:)
+            ) {
                 let converted = convert(point, to: map.mapView)
                 return map.mapView.hitTest(converted, with: event) ?? hitView
             }
@@ -45,28 +50,34 @@ extension WKWebView {
     }
 }
 
-private func shouldPassTouchThroughToMap(
-    _ hitView: UIView?,
-    at point: CGPoint,
-    in webView: WKWebView,
-    plugin: NativeMapPlugin
-) -> Bool {
-    guard let hitView = hitView else { return true }
-    if hitView is UIControl {
-        return false
+/// Decides whether a touch inside a toBack map frame should reach the native map.
+enum ToBackTouchPassThrough {
+    static func shouldPassThrough(
+        hitView: UIView?,
+        at point: CGPoint,
+        in webView: WKWebView,
+        routeTouchToMap: (CGPoint, WKWebView) -> Bool
+    ) -> Bool {
+        guard let hitView = hitView else { return true }
+        if hitView is UIControl {
+            return false
+        }
+        if !routeTouchToMap(point, webView) {
+            return false
+        }
+        let name = String(describing: type(of: hitView))
+        if name.contains("WKContentView") {
+            return true
+        }
+        if let childScrollClass = NSClassFromString("WKChildScrollView"),
+           hitView.isKind(of: childScrollClass) {
+            return true
+        }
+        if hitView is UIScrollView {
+            return true
+        }
+        return hitView.backgroundColor == nil || hitView.backgroundColor == .clear
     }
-    let name = String(describing: type(of: hitView))
-    if name.contains("WKContentView") {
-        return plugin.shouldRouteTouchToMap(at: point, in: webView)
-    }
-    if let childScrollClass = NSClassFromString("WKChildScrollView"),
-       hitView.isKind(of: childScrollClass) {
-        return true
-    }
-    if hitView is UIScrollView {
-        return true
-    }
-    return hitView.backgroundColor == nil || hitView.backgroundColor == .clear
 }
 
 
