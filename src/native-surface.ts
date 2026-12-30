@@ -58,7 +58,8 @@ export interface NativeMapSurfaceCamera {
    */
   lng: number;
   /**
-   * Optional zoom level (`1`..`20`).
+   * Optional zoom level (`1`..`20`). In iOS canvas mode, MapKit snapshots
+   * are limited to half the world on each axis, so the minimum depends on canvas size.
    */
   zoom?: number;
   /**
@@ -116,7 +117,8 @@ export interface NativeMapSurfaceOptions {
    */
   lng?: number;
   /**
-   * Initial zoom level (`1`..`20`).
+   * Initial zoom level (`1`..`20`). In iOS canvas mode, MapKit snapshots
+   * are limited to half the world on each axis, so the minimum depends on canvas size.
    */
   zoom?: number;
   /**

@@ -11,10 +11,23 @@ enum NativeMapSurfaceGeometry {
         )
     }
 
+    private static func snapshotSize(_ viewport: CGSize) -> CGSize {
+        CGSize(width: max(64, viewport.width * 1.5), height: max(64, viewport.height * 1.5))
+    }
+
+    // MapKit can zoom in on larger requests. Limit the camera scale too so pins
+    // and imagery cover the same area, including the extra space for panning.
+    static func maximumUnitsPerPixel(viewport: CGSize) -> Double {
+        let size = snapshotSize(viewport)
+        let world = MKMapRect.world
+        return min(world.width / size.width, world.height / size.height) / 2
+    }
+
     static func snapshotBounds(center: MKMapPoint, viewport: CGSize, units: Double) -> MKMapRect {
         let world = MKMapRect.world
-        let width = min(world.width, max(64, viewport.width * 1.5) * units)
-        let height = min(world.height, max(64, viewport.height * 1.5) * units)
+        let size = snapshotSize(viewport)
+        let width = size.width * units
+        let height = size.height * units
         return MKMapRect(
             x: center.x - width / 2,
             y: min(world.maxY - height, max(world.minY, center.y - height / 2)),

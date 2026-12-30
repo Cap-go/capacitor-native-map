@@ -32,6 +32,23 @@ final class NativeMapSurfaceGeometryTests: XCTestCase {
         }
     }
 
+    func testLowZoomFitsHalfWorldIncludingPanBuffer() {
+        let world = MKMapRect.world
+        let center = MKMapPoint(x: world.midX, y: world.midY)
+        for size in [CGSize(width: 780, height: 1200), CGSize(width: 1200, height: 780)] {
+            for zoom in [1.0, 2.0] {
+                let units = NativeMapSurfaceParser.unitsForZoom(zoom, viewportSize: size)
+                let rect = NativeMapSurfaceGeometry.snapshotBounds(center: center, viewport: size, units: units)
+                XCTAssertEqual(max(rect.width, rect.height), world.width / 2, accuracy: 0.000001)
+                XCTAssertEqual(rect.width / units, size.width * 1.5, accuracy: 0.000001)
+                XCTAssertEqual(rect.height / units, size.height * 1.5, accuracy: 0.000001)
+                XCTAssertGreaterThan(NativeMapSurfaceParser.zoomForUnits(units, viewportSize: size), zoom)
+            }
+        }
+        let small = CGSize(width: 150, height: 100)
+        XCTAssertEqual(NativeMapSurfaceParser.unitsForZoom(1, viewportSize: small), world.width / 512)
+    }
+
     func testRenderedBoundsUseSnapshotScaleAndOffset() {
         let request = MKMapRect(x: 100000000, y: 120000000, width: 800000, height: 600000)
         let size = CGSize(width: 400, height: 300)

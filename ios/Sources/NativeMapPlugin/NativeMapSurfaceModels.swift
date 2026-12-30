@@ -38,7 +38,8 @@ enum NativeMapSurfaceParser {
         let safeZoom = min(20.0, max(1.0, zoom))
         let worldPixels = 256.0 * pow(2.0, safeZoom)
         let widthScale = max(1.0, Double(viewportSize.width) / 375.0)
-        return MKMapRect.world.width / (worldPixels * widthScale)
+        let units = MKMapRect.world.width / (worldPixels * widthScale)
+        return min(units, NativeMapSurfaceGeometry.maximumUnitsPerPixel(viewport: viewportSize))
     }
 
     static func zoomForUnits(_ units: Double, viewportSize: CGSize) -> Double {
