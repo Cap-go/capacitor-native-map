@@ -147,6 +147,25 @@ describe('NativeMapSurface', () => {
     expect(canvas.style.getPropertyPriority('touch-action')).toBe('important');
   });
 
+  test('leaves page gestures enabled on caller and managed canvases when forwardInput is false', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.style.setProperty('touch-action', 'pan-y', 'important');
+    const caller = new NativeMapSurface(canvas, { forwardInput: false });
+    await caller.start();
+    expect(canvas.style.getPropertyValue('touch-action')).toBe('pan-y');
+    expect(canvas.style.getPropertyPriority('touch-action')).toBe('important');
+    await caller.stop();
+    expect(canvas.style.getPropertyValue('touch-action')).toBe('pan-y');
+
+    const container = document.createElement('div');
+    const managed = new NativeMapSurface(container, { forwardInput: false });
+    await managed.start();
+    expect(capturedClientCalls[1].options.forwardInput).toBe(false);
+    expect(capturedClientCalls[1].canvas.style.getPropertyValue('touch-action')).toBe('');
+    await managed.stop();
+    expect(container.childElementCount).toBe(0);
+  });
+
   test('rejects non-finite camera fields before sending a command', async () => {
     const surface = new NativeMapSurface(document.createElement('canvas'));
     await surface.start();

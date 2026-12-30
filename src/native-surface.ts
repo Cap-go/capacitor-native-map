@@ -427,6 +427,7 @@ export class NativeMapSurface {
 
   private resolveCanvasElement(): HTMLCanvasElement {
     if (this.element.tagName.toLowerCase() === 'canvas') {
+      if (this.options.forwardInput === false) return this.element as HTMLCanvasElement;
       const { style } = this.element;
       this.previousTouchAction = {
         value: style.getPropertyValue('touch-action'),
@@ -439,7 +440,7 @@ export class NativeMapSurface {
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
-    canvas.style.touchAction = 'none';
+    if (this.options.forwardInput !== false) canvas.style.touchAction = 'none';
     this.element.appendChild(canvas);
     this.managedCanvas = canvas;
     return canvas;
@@ -481,13 +482,11 @@ export class NativeMapCanvasElement extends HTMLElement {
         display: block;
         position: relative;
         overflow: hidden;
-        touch-action: none;
       }
       div {
         display: block;
         width: 100%;
         height: 100%;
-        touch-action: none;
       }
     `;
     this.container = document.createElement('div');

@@ -24,7 +24,11 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
     private var heartbeatTimer: Timer?
 
     private var viewportSize = CGSize(width: 640, height: 480)
-    private var centerPoint = MKMapPoint(NativeMapSurfaceParser.defaultCoordinate)
+    private var centerPoint = MKMapPoint(NativeMapSurfaceParser.defaultCoordinate) {
+        didSet {
+            centerPoint = NativeMapSurfaceGeometry.normalized(centerPoint)
+        }
+    }
     private var unitsPerPixel: Double = 1.0
     private var mapType: MKMapType = .standard
     private var pins: [NativeMapSurfacePin] = []
@@ -142,20 +146,14 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.snapshotGeneration == version, self.sink != nil else { return }
             let options = MKMapSnapshotter.Options()
-            let rectWidth = Double(self.viewportSize.width) * self.unitsPerPixel * 1.5
-            let rectHeight = Double(self.viewportSize.height) * self.unitsPerPixel * 1.5
-            let bounds = MKMapRect(
-                x: self.centerPoint.x - rectWidth / 2.0,
-                y: self.centerPoint.y - rectHeight / 2.0,
-                width: rectWidth,
-                height: rectHeight
+            let bounds = NativeMapSurfaceGeometry.snapshotBounds(
+                center: self.centerPoint, viewport: self.viewportSize, units: self.unitsPerPixel
             )
             options.mapRect = bounds
             options.mapType = self.mapType
-            options.size = CGSize(
-                width: max(32.0, self.viewportSize.width * 0.75),
-                height: max(32.0, self.viewportSize.height * 0.75)
-            )
+            // Match the clipped map rect's aspect ratio at two pixels per point.
+            let unitsPerPoint = 2 * self.unitsPerPixel
+            options.size = CGSize(width: bounds.width / unitsPerPoint, height: bounds.height / unitsPerPoint)
             options.scale = 2.0
             options.pointOfInterestFilter = .excludingAll
 
@@ -170,7 +168,9 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
                     return
                 }
                 self.cachedImage = snapshot.image
-                self.cachedImageRect = bounds
+                self.cachedImageRect = NativeMapSurfaceGeometry.renderedBounds(
+                    request: bounds, size: snapshot.image.size, project: snapshot.point(for:)
+                )
                 self.sink?.requestKeyFrame()
                 self.draw()
             }
@@ -259,7 +259,6 @@ private extension NativeMapSurfaceProducer {
         default:
             return
         }
-        centerPoint.y = min(MKMapRect.world.maxY, max(MKMapRect.world.minY, centerPoint.y))
         draw()
     }
 
