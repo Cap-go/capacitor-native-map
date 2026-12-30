@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -478,16 +479,24 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
             gMap.setOnMapLoadedCallback {
                 if (!running.get() || id != requestId) return@setOnMapLoadedCallback
                 val camera = gMap.cameraPosition
+                val projection = gMap.projection
                 gMap.snapshot { bitmap ->
                     if (!running.get() || id != requestId) return@snapshot
                     mainHandler.removeCallbacks(retrySnapshot)
                     loading = false
                     if (bitmap != null) {
+                        // Padding moves the camera target away from the full bitmap's center.
+                        val center = if (bitmap.width > 0 && bitmap.height > 0) {
+                            projection.fromScreenLocation(Point(bitmap.width / 2, bitmap.height / 2))
+                                ?: camera.target
+                        } else {
+                            camera.target
+                        }
                         synchronized(stateLock) {
                             snapshotLayer = SnapshotLayer(
                                 bitmap,
-                                NativeMapSurfaceMath.lngToWorldX(camera.target.longitude),
-                                NativeMapSurfaceMath.latToWorldY(camera.target.latitude),
+                                NativeMapSurfaceMath.lngToWorldX(center.longitude),
+                                NativeMapSurfaceMath.latToWorldY(center.latitude),
                                 256.0 * 2.0.pow(camera.zoom.toDouble()) * density
                             )
                         }
