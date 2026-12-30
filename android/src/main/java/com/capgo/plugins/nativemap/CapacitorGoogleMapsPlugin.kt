@@ -51,7 +51,8 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
         super.load()
 
         NativeSurfaceManager.setApplicationContext(this.context)
-        NativeSurfaceRegistry.registerProducer("native-map") { NativeMapSurfaceProducer() }
+        val host = java.lang.ref.WeakReference(activity)
+        NativeSurfaceRegistry.registerProducer("native-map") { NativeMapSurfaceProducer(host.get()) }
         NativeSurfaceRegistry.registerViewProvider(NativeMapViewProvider.shared)
 
         MapsInitializer.initialize(this.context, MapsInitializer.Renderer.LATEST, this)

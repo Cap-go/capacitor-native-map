@@ -155,6 +155,62 @@ describe('NativeMapSurface', () => {
     expect(viewUnmount).toHaveBeenCalledTimes(1);
   });
 
+  test('retries failed starts in both modes and cleans up managed canvases', async () => {
+    const host = document.createElement('div');
+    const stream = new NativeMapSurface(host);
+    clientStart.mockRejectedValueOnce(new Error('start failed'));
+    await expect(stream.start()).rejects.toThrow('start failed');
+    expect(host.childElementCount).toBe(0);
+    expect(clientStop).toHaveBeenCalledTimes(1);
+    await stream.start();
+    expect(clientStart).toHaveBeenCalledTimes(2);
+    await stream.stop();
+
+    const view = new NativeMapSurface(host, { mode: 'same-layer' });
+    viewMount.mockRejectedValueOnce(new Error('mount failed'));
+    await expect(view.start()).rejects.toThrow('mount failed');
+    expect(viewUnmount).toHaveBeenCalledTimes(1);
+    await view.start();
+    expect(viewMount).toHaveBeenCalledTimes(2);
+    await view.stop();
+  });
+
+  test('waits for startup and keeps a caller-owned canvas reusable', async () => {
+    let finish!: () => void;
+    clientStart.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    const canvas = document.createElement('canvas');
+    const stream = new NativeMapSurface(canvas, { useWorker: true });
+    const starting = stream.start();
+    const stopping = stream.stop();
+    await Promise.resolve();
+    expect(clientStop).not.toHaveBeenCalled();
+    finish();
+    await Promise.all([starting, stopping]);
+    expect(clientStop).toHaveBeenCalledTimes(1);
+    await stream.start();
+    expect(capturedClientCalls.map((call) => call.options.useWorker)).toEqual([false, false]);
+    await stream.stop();
+  });
+
+  test('coalesces attribute changes, replaces transferred canvases and cancels detached restarts', async () => {
+    defineNativeMapCanvasElement();
+    const element = document.createElement('native-map-canvas') as InstanceType<typeof NativeMapCanvasElement>;
+    document.body.appendChild(element);
+    await element.restart();
+    element.setAttribute('lat', '12');
+    element.setAttribute('lng', '34');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(clientStart).toHaveBeenCalledTimes(2);
+    expect(capturedClientCalls[1].canvas).not.toBe(capturedClientCalls[0].canvas);
+    expect(capturedClientCalls[1].options.options).toEqual({ lat: '12', lng: '34' });
+    const pending = element.restart();
+    element.remove();
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(clientStart).toHaveBeenCalledTimes(2);
+    expect(clientStop).toHaveBeenCalledTimes(2);
+  });
+
   test('defines and mounts <native-map-canvas> custom element', async () => {
     defineNativeMapCanvasElement();
     expect(customElements.get('native-map-canvas')).toBe(NativeMapCanvasElement);

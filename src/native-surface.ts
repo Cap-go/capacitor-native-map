@@ -129,6 +129,7 @@ export interface NativeMapSurfaceOptions {
   markers?: NativeMapSurfaceMarker[];
   /**
    * Optional count of initial nearby pins to sample around the initial center.
+   * Android same-layer maps cap generated pins at 500 to bound main-thread work.
    */
   nearbyPins?: number;
   /**
@@ -157,6 +158,7 @@ export interface NativeMapSurfaceOptions {
   height?: number;
   /**
    * Prefer OffscreenCanvas Web Worker decoding in Mode A `'canvas'` streaming.
+   * Caller-owned canvases always decode on the main thread so they can be restarted.
    *
    * @default true
    */
@@ -239,6 +241,7 @@ export class NativeMapSurface {
   private readonly options: NativeMapSurfaceOptions;
   private client: NativeSurfaceClient | null = null;
   private viewController: NativeViewController | null = null;
+  private lifecycle = Promise.resolve();
   private managedCanvas: HTMLCanvasElement | null = null;
 
   constructor(element: HTMLCanvasElement | HTMLElement, options: NativeMapSurfaceOptions = {}) {
@@ -251,7 +254,24 @@ export class NativeMapSurface {
   /**
    * Starts the Mode A GPU-to-Canvas stream or mounts the Mode B native map view.
    */
-  public async start(): Promise<void> {
+  public start(): Promise<void> {
+    return this.enqueue(async () => {
+      try {
+        await this.open();
+      } catch (error) {
+        await this.close().catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.lifecycle.then(operation);
+    this.lifecycle = result.catch(() => undefined);
+    return result;
+  }
+
+  private async open(): Promise<void> {
     const nativeOptions = buildNativeOptions(this.options);
 
     if (this.mode === 'same-layer') {
@@ -276,7 +296,7 @@ export class NativeMapSurface {
       height: this.options.height,
       fps: this.options.fps ?? 60,
       bitrate: this.options.bitrate ?? 12_000_000,
-      useWorker: this.options.useWorker,
+      useWorker: this.managedCanvas ? this.options.useWorker : false,
       forwardInput: this.options.forwardInput,
       autoResize: this.options.autoResize,
       options: nativeOptions,
@@ -289,17 +309,19 @@ export class NativeMapSurface {
   /**
    * Stops the active Mode A stream or unmounts the Mode B native map view.
    */
-  public async stop(): Promise<void> {
-    if (this.client) {
-      await this.client.stop();
+  public stop(): Promise<void> {
+    return this.enqueue(() => this.close());
+  }
+
+  private async close(): Promise<void> {
+    try {
+      await this.client?.stop();
+      await this.viewController?.unmount();
+    } finally {
       this.client = null;
-    }
-    if (this.viewController) {
-      await this.viewController.unmount();
       this.viewController = null;
-    }
-    if (this.managedCanvas) {
-      this.managedCanvas.remove();
+      this.resolvedPlacement = undefined;
+      this.managedCanvas?.remove();
       this.managedCanvas = null;
     }
   }
@@ -410,7 +432,9 @@ export class NativeMapSurface {
  * Renders native maps directly into a DOM `<canvas>` via `@capgo/capacitor-native-surface` Mode A.
  */
 export class NativeMapCanvasElement extends HTMLElement {
-  private readonly canvas: HTMLCanvasElement;
+  private readonly container: HTMLDivElement;
+  private generation = 0;
+  private changes = Promise.resolve();
   private surface: NativeMapSurface | null = null;
 
   static get observedAttributes(): string[] {
@@ -440,15 +464,15 @@ export class NativeMapCanvasElement extends HTMLElement {
         overflow: hidden;
         touch-action: none;
       }
-      canvas {
+      div {
         display: block;
         width: 100%;
         height: 100%;
         touch-action: none;
       }
     `;
-    this.canvas = document.createElement('canvas');
-    shadow.append(style, this.canvas);
+    this.container = document.createElement('div');
+    shadow.append(style, this.container);
   }
 
   connectedCallback(): void {
@@ -456,8 +480,7 @@ export class NativeMapCanvasElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    void this.surface?.stop();
-    this.surface = null;
+    void this.restart();
   }
 
   attributeChangedCallback(): void {
@@ -466,11 +489,23 @@ export class NativeMapCanvasElement extends HTMLElement {
     }
   }
 
-  public async restart(): Promise<void> {
+  public restart(): Promise<void> {
+    const generation = ++this.generation;
+    const result = this.changes.then(() => this.replaceSurface(generation));
+    this.changes = result.catch((error) => {
+      this.dispatchEvent(new CustomEvent('surface-error', { detail: error }));
+    });
+    return result;
+  }
+
+  private async replaceSurface(generation: number): Promise<void> {
+    if (generation !== this.generation) return;
     if (this.surface) {
       await this.surface.stop();
       this.surface = null;
     }
+
+    if (generation !== this.generation || !this.isConnected) return;
 
     const lat = this.parseNumberAttr('lat');
     const lng = this.parseNumberAttr('lng');
@@ -509,7 +544,7 @@ export class NativeMapCanvasElement extends HTMLElement {
       }
     }
 
-    this.surface = new NativeMapSurface(this.canvas, {
+    const surface = new NativeMapSurface(this.container, {
       mode: 'canvas',
       surfaceId,
       lat,
@@ -530,7 +565,12 @@ export class NativeMapCanvasElement extends HTMLElement {
       },
     });
 
-    await this.surface.start();
+    await surface.start();
+    if (generation !== this.generation || !this.isConnected) {
+      await surface.stop();
+      return;
+    }
+    this.surface = surface;
   }
 
   public async setCamera(camera: NativeMapSurfaceCamera): Promise<SendSurfaceCommandResult> {

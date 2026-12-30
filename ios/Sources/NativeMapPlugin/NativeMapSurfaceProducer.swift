@@ -78,11 +78,10 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
     public func resize(width: Int, height: Int) {
         DispatchQueue.main.async { [weak self] in
             guard let self, width > 0, height > 0 else { return }
-            let previousMin = max(1.0, min(self.viewportSize.width, self.viewportSize.height))
+            let zoom = self.currentZoom()
             self.latestFrame = nil
             self.viewportSize = CGSize(width: width, height: height)
-            let nextMin = max(1.0, min(self.viewportSize.width, self.viewportSize.height))
-            self.unitsPerPixel *= previousMin / nextMin
+            self.unitsPerPixel = NativeMapSurfaceParser.unitsForZoom(zoom, viewportSize: self.viewportSize)
             self.draw()
             self.scheduleSnapshot()
         }

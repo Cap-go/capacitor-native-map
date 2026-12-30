@@ -10,6 +10,17 @@ import CapgoCapacitorNativeSurface
 
 #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
 
+private final class SurfaceAnnotation: MKPointAnnotation {
+    var tint: UIColor?
+}
+
+private final class SurfaceMarkerView: MKMarkerAnnotationView {
+    override func prepareForDisplay() {
+        super.prepareForDisplay()
+        markerTintColor = (annotation as? SurfaceAnnotation)?.tint
+    }
+}
+
 /// Mode B NativeViewProvider (`native-map-view`) for same-layer / overlay / underlay
 /// hosting of a genuine 3D vector `MKMapView` via `@capgo/capacitor-native-surface`.
 public final class NativeMapViewProvider: NativeViewProvider {
@@ -23,6 +34,10 @@ public final class NativeMapViewProvider: NativeViewProvider {
     @MainActor
     public func createView(surfaceId: String, options: [String: String]) -> UIView {
         let mapView = MKMapView(frame: .zero)
+        mapView.register(
+            SurfaceMarkerView.self,
+            forAnnotationViewWithReuseIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier
+        )
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mapView.mapType = NativeMapSurfaceParser.parseMapType(options["mapType"])
         mapView.showsCompass = options["showsCompass"] != "false"
@@ -45,7 +60,7 @@ public final class NativeMapViewProvider: NativeViewProvider {
         let lngDelta = zoomToLongitudeDelta(zoom, widthPoints: 375.0)
         let region = MKCoordinateRegion(
             center: center,
-            span: MKCoordinateSpan(latitudeDelta: lngDelta, longitudeDelta: lngDelta)
+            span: MKCoordinateSpan(latitudeDelta: min(180, lngDelta), longitudeDelta: lngDelta)
         )
         mapView.setRegion(region, animated: false)
 
@@ -81,7 +96,8 @@ public final class NativeMapViewProvider: NativeViewProvider {
 
         guard !pins.isEmpty else { return }
         let annotations: [MKPointAnnotation] = pins.map { pin in
-            let annotation = MKPointAnnotation()
+            let annotation = SurfaceAnnotation()
+            annotation.tint = pin.color
             annotation.coordinate = pin.coordinate
             annotation.title = pin.title ?? pin.id
             return annotation

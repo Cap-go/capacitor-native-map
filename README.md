@@ -99,7 +99,7 @@ Requires **Capacitor 9+**. Plugin major version follows Capacitor (this package 
 v9 of `@capgo/capacitor-native-map` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
 
 ```bash
-npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-native-map@^9.0.0
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-native-map@^9.0.0 @capgo/capacitor-native-surface@^9.0.0
 npx cap sync
 ```
 
@@ -109,8 +109,10 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Install
 
+Android apps must list `@capgo/capacitor-native-surface` as a direct dependency so Capacitor includes its Gradle project. When upgrading an existing app, install both packages and run `cap sync` again, even if you only use the classic map API.
+
 ```bash
-npm install @capgo/capacitor-native-map
+npm install @capgo/capacitor-native-map @capgo/capacitor-native-surface
 npx cap sync
 ```
 

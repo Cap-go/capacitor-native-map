@@ -1,12 +1,18 @@
 package com.capgo.plugins.nativemap
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.View
+import android.view.ViewGroup
 import app.capgo.nativesurface.core.NativeViewProvider
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.BitmapDescriptor
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
@@ -48,6 +54,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
         activeMapViews[surfaceId] = mapView
 
         mapView.getMapAsync { googleMap ->
+            if (activeMapViews[surfaceId] !== mapView) return@getMapAsync
             activeGoogleMaps[surfaceId] = googleMap
             NativeMapSurfaceProducer.attachGoogleMap(surfaceId, googleMap)
 
@@ -73,9 +80,19 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
                 }
                 else -> emptyList()
             }
+            val icons = mutableMapOf<Int, BitmapDescriptor>()
             for (pin in pins) {
+                val icon = icons.getOrPut(pin.color) {
+                    val size = (24 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    val radius = size / 2f
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pin.color }
+                    Canvas(bitmap).drawCircle(radius, radius, radius, paint)
+                    BitmapDescriptorFactory.fromBitmap(bitmap)
+                }
                 googleMap.addMarker(
                     MarkerOptions()
+                        .icon(icon).anchor(0.5f, 0.5f)
                         .position(LatLng(pin.lat, pin.lng))
                         .title(pin.title ?: pin.id)
                 )
@@ -83,6 +100,23 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
         }
 
         return mapView
+    }
+
+    private val snapshotViews = mutableSetOf<MapView>()
+
+    internal fun addSnapshotView(view: MapView) {
+        snapshotViews.add(view)
+        view.onCreate(null)
+        view.onStart()
+        view.onResume()
+    }
+
+    internal fun removeSnapshotView(view: MapView) {
+        if (!snapshotViews.remove(view)) return
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.onPause()
+        view.onStop()
+        view.onDestroy()
     }
 
     override fun destroyView(surfaceId: String, view: View) {
@@ -100,7 +134,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
     }
 
     fun onStart() {
-        for (mapView in activeMapViews.values) {
+        for (mapView in activeMapViews.values + snapshotViews) {
             try {
                 mapView.onStart()
             } catch (_: Throwable) {
@@ -109,7 +143,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
     }
 
     fun onResume() {
-        for (mapView in activeMapViews.values) {
+        for (mapView in activeMapViews.values + snapshotViews) {
             try {
                 mapView.onResume()
             } catch (_: Throwable) {
@@ -118,7 +152,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
     }
 
     fun onPause() {
-        for (mapView in activeMapViews.values) {
+        for (mapView in activeMapViews.values + snapshotViews) {
             try {
                 mapView.onPause()
             } catch (_: Throwable) {
@@ -127,7 +161,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
     }
 
     fun onStop() {
-        for (mapView in activeMapViews.values) {
+        for (mapView in activeMapViews.values + snapshotViews) {
             try {
                 mapView.onStop()
             } catch (_: Throwable) {
@@ -136,6 +170,7 @@ class NativeMapViewProvider private constructor() : NativeViewProvider {
     }
 
     fun onDestroy() {
+        snapshotViews.toList().forEach(::removeSnapshotView)
         for ((surfaceId, mapView) in activeMapViews.entries.toList()) {
             destroyView(surfaceId, mapView)
         }

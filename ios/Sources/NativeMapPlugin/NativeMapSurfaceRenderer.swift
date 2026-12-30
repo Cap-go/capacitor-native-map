@@ -73,14 +73,11 @@ enum NativeMapSurfaceRenderer {
         context.fill(bounds)
 
         if let mapImage = state.image {
-            let origin = project(state.imageRect.origin, state: state)
-            let drawRect = CGRect(
-                origin: origin,
-                size: CGSize(
-                    width: state.imageRect.width / state.units,
-                    height: state.imageRect.height / state.units
-                )
-            )
+            let midpoint = MKMapPoint(x: state.imageRect.midX, y: state.imageRect.midY)
+            let center = project(midpoint, state: state)
+            let width = state.imageRect.width / state.units
+            let height = state.imageRect.height / state.units
+            let drawRect = CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
             mapImage.draw(in: drawRect)
         }
 

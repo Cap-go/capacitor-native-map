@@ -1,5 +1,7 @@
 package com.capgo.plugins.nativemap
 
+import android.app.Activity
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,12 +14,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Surface
+import android.view.ViewGroup
 import app.capgo.nativesurface.core.NativeSurfaceConfig
 import app.capgo.nativesurface.core.NativeSurfaceProducer
 import app.capgo.nativesurface.core.SurfaceInputEvent
 import app.capgo.nativesurface.core.SurfaceWire
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.GoogleMapOptions
+import com.google.android.gms.maps.MapView
 import com.google.android.gms.maps.model.LatLng
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -34,9 +39,9 @@ import kotlin.math.round
 /**
  * Mode A NativeSurface producer (`native-map`) that renders an interactive
  * hardware-accelerated map + clustered markers canvas directly into the MediaCodec
- * input Surface (with optional GoogleMap snapshot compositing when attached).
+ * input Surface (compositing snapshots from a linked or private GoogleMap).
  */
-class NativeMapSurfaceProducer : NativeSurfaceProducer {
+class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProducer {
     override val producerType: String = "native-map"
 
     companion object {
@@ -80,9 +85,7 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
         val bitmap: Bitmap,
         val centerWorldX: Double,
         val centerWorldY: Double,
-        val zoom: Double,
-        val widthPx: Float,
-        val heightPx: Float
+        val worldWidthPx: Double
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -112,7 +115,23 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
     private var lastY = 0f
     private var didMoveGesture = false
     private var lastPinchScale = 1.0f
-    private var snapshotRunnable: Runnable? = null
+    private val host = WeakReference(activity)
+    // Only the main looper touches the map and snapshot request state.
+    private var backingView: MapView? = null
+    private var backingMap: GoogleMap? = null
+    private var requestId = 0L
+    private var pending = false
+    private var loading = false
+    private var queued = false
+    private val requestSnapshot = Runnable {
+        queued = false
+        takeSnapshot()
+    }
+    private val retrySnapshot = Runnable {
+        requestId++
+        loading = false
+        scheduleGoogleMapSnapshot()
+    }
 
     override fun start(config: NativeSurfaceConfig, inputSurface: Surface, onFrameSubmitted: () -> Unit) {
         stop()
@@ -175,9 +194,18 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
 
     override fun stop() {
         running.set(false)
-        activeProducers.remove(surfaceId)
-        snapshotRunnable?.let { mainHandler.removeCallbacks(it) }
-        snapshotRunnable = null
+        activeProducers.remove(surfaceId, this)
+        mainHandler.post {
+            requestId++
+            mainHandler.removeCallbacks(requestSnapshot)
+            mainHandler.removeCallbacks(retrySnapshot)
+            loading = false
+            queued = false
+            pending = false
+            backingView?.let { NativeMapViewProvider.shared.removeSnapshotView(it) }
+            backingView = null
+            backingMap = null
+        }
         try {
             renderThread?.interrupt()
             renderThread?.join(400)
@@ -339,50 +367,105 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
     }
 
     internal fun scheduleGoogleMapSnapshot() {
-        val gMap = findGoogleMap(surfaceId, linkedMapId) ?: return
-        snapshotRunnable?.let { mainHandler.removeCallbacks(it) }
-        val runnable = Runnable {
-            if (!running.get()) return@Runnable
-            val targetLat: Double
-            val targetLng: Double
-            val targetZoom: Double
-            val targetMapType: String
-            synchronized(stateLock) {
-                targetLat = NativeMapSurfaceMath.worldYToLat(centerWorldY)
-                targetLng = NativeMapSurfaceMath.worldXToLng(centerWorldX)
-                targetZoom = zoom
-                targetMapType = mapType
+        mainHandler.post {
+            if (!running.get()) return@post
+            pending = true
+            if (!loading && !queued) {
+                queued = true
+                mainHandler.postDelayed(requestSnapshot, 140L)
             }
-            try {
-                gMap.mapType = when (targetMapType) {
-                    "satellite" -> GoogleMap.MAP_TYPE_SATELLITE
-                    "hybrid" -> GoogleMap.MAP_TYPE_HYBRID
-                    "terrain" -> GoogleMap.MAP_TYPE_TERRAIN
-                    "none" -> GoogleMap.MAP_TYPE_NONE
-                    else -> GoogleMap.MAP_TYPE_NORMAL
+        }
+    }
+
+    private fun createBackingMap() {
+        val activity = host.get() ?: return
+        if (backingView != null || activity.isDestroyed || activity.isFinishing) return
+        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        val view = MapView(activity, GoogleMapOptions().liteMode(false).compassEnabled(false))
+        backingView = view
+        view.importantForAccessibility = ViewGroup.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Keep a laid-out map behind the app, with no visible or interactive overlay.
+        view.alpha = 0f
+        root.addView(view, 0, ViewGroup.LayoutParams(1, 1))
+        NativeMapViewProvider.shared.addSnapshotView(view)
+        view.getMapAsync { map ->
+            if (backingView !== view || !running.get()) return@getMapAsync
+            backingMap = map
+            scheduleGoogleMapSnapshot()
+        }
+    }
+
+    private fun takeSnapshot() {
+        if (!running.get() || loading) return
+        val gMap = findGoogleMap(surfaceId, linkedMapId) ?: backingMap
+        if (gMap == null) {
+            createBackingMap()
+            return
+        }
+        val density = host.get()?.resources?.displayMetrics?.density ?: Resources.getSystem().displayMetrics.density
+        if (gMap === backingMap) {
+            val view = backingView ?: return
+            val (w, h) = synchronized(stateLock) {
+                val width = min(viewportWidth, 375f) * density
+                width.toInt() to (width * viewportHeight / viewportWidth).toInt().coerceIn(1, 4096)
+            }
+            if (view.width != w || view.height != h) {
+                view.layoutParams = view.layoutParams.apply {
+                    width = w
+                    height = h
                 }
-                gMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(targetLat, targetLng), targetZoom.toFloat()))
+                view.postOnAnimation { scheduleGoogleMapSnapshot() }
+                return
+            }
+        }
+        pending = false
+        loading = true
+        val id = ++requestId
+        // Finish one camera position before applying the latest pan or zoom.
+        mainHandler.postDelayed(retrySnapshot, 5000L)
+        val targetLat: Double
+        val targetLng: Double
+        val targetZoom: Double
+        val targetMapType: String
+        synchronized(stateLock) {
+            targetLat = NativeMapSurfaceMath.worldYToLat(centerWorldY)
+            targetLng = NativeMapSurfaceMath.worldXToLng(centerWorldX)
+            targetZoom = zoom
+            targetMapType = mapType
+        }
+        try {
+            gMap.mapType = when (targetMapType) {
+                "satellite" -> GoogleMap.MAP_TYPE_SATELLITE
+                "hybrid" -> GoogleMap.MAP_TYPE_HYBRID
+                "terrain" -> GoogleMap.MAP_TYPE_TERRAIN
+                "none" -> GoogleMap.MAP_TYPE_NONE
+                else -> GoogleMap.MAP_TYPE_NORMAL
+            }
+            gMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(targetLat, targetLng), targetZoom.toFloat()))
+            gMap.setOnMapLoadedCallback {
+                if (!running.get() || id != requestId) return@setOnMapLoadedCallback
+                val camera = gMap.cameraPosition
                 gMap.snapshot { bitmap ->
-                    if (bitmap != null && running.get()) {
+                    if (!running.get() || id != requestId) return@snapshot
+                    mainHandler.removeCallbacks(retrySnapshot)
+                    loading = false
+                    if (bitmap != null) {
                         synchronized(stateLock) {
                             snapshotLayer = SnapshotLayer(
-                                bitmap = bitmap,
-                                centerWorldX = NativeMapSurfaceMath.lngToWorldX(targetLng),
-                                centerWorldY = NativeMapSurfaceMath.latToWorldY(targetLat),
-                                zoom = targetZoom,
-                                widthPx = viewportWidth,
-                                heightPx = viewportHeight
+                                bitmap,
+                                NativeMapSurfaceMath.lngToWorldX(camera.target.longitude),
+                                NativeMapSurfaceMath.latToWorldY(camera.target.latitude),
+                                256.0 * 2.0.pow(camera.zoom.toDouble()) * density
                             )
                         }
                         dirty.set(true)
                     }
+                    if (pending || bitmap == null) scheduleGoogleMapSnapshot()
                 }
-            } catch (_: Throwable) {
-                // Fall back to procedural vector map canvas when GoogleMap view is not laid out
             }
+        } catch (_: IllegalStateException) {
+            // The timeout retries if a linked map was detached during setup.
         }
-        snapshotRunnable = runnable
-        mainHandler.postDelayed(runnable, 140L)
     }
 
     private fun drawToSurface(surface: Surface): Boolean {
@@ -424,6 +507,7 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
 
         val newTargets = ArrayList<HitTarget>()
         try {
+            canvas.scale(canvas.width / width, canvas.height / height)
             drawMapBackground(canvas, width, height, curWorldX, curWorldY, curZoom, curMapType, curSnapshot)
             drawClusteredPins(canvas, width, height, curWorldX, curWorldY, curZoom, curPins, curSelectedId, newTargets)
             drawOverlayHud(canvas, width, height, curWorldX, curWorldY, curZoom, curPins, curSelectedId, curSnapshot != null)
@@ -482,9 +566,9 @@ class NativeMapSurfaceProducer : NativeSurfaceProducer {
 
         if (snapshot != null && !snapshot.bitmap.isRecycled) {
             val worldPx = NativeMapSurfaceMath.worldPixels(curZoom, width)
-            val scale = 2.0.pow(curZoom - snapshot.zoom).toFloat()
-            val drawW = snapshot.widthPx * scale
-            val drawH = snapshot.heightPx * scale
+            val scale = (worldPx / snapshot.worldWidthPx).toFloat()
+            val drawW = snapshot.bitmap.width * scale
+            val drawH = snapshot.bitmap.height * scale
             val cx = (width * 0.5 + deltaWorldX(snapshot.centerWorldX, curWorldX) * worldPx).toFloat()
             val cy = (height * 0.5 + (snapshot.centerWorldY - curWorldY) * worldPx).toFloat()
             val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
