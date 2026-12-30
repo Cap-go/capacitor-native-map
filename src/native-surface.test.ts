@@ -117,6 +117,20 @@ describe('NativeMapSurface', () => {
     expect(clientStop).toHaveBeenCalledTimes(1);
   });
 
+  test('explicit empty markers override low-level markers while omitted markers preserve them', async () => {
+    const options = { markers: JSON.stringify([{ id: 'existing', lat: 1, lng: 2 }]) };
+    const canvas = document.createElement('canvas');
+    const inherited = new NativeMapSurface(canvas, { options });
+    await inherited.start();
+    expect(capturedClientCalls[0].options.options).toEqual({ markers: options.markers });
+    await inherited.stop();
+
+    const cleared = new NativeMapSurface(canvas, { options, markers: [] });
+    await cleared.start();
+    expect(capturedClientCalls[1].options.options).toEqual({ markers: '[]' });
+    await cleared.stop();
+  });
+
   test('restores caller canvas touch handling after startup failure and stop', async () => {
     const canvas = document.createElement('canvas');
     const surface = new NativeMapSurface(canvas);

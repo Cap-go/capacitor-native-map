@@ -23,6 +23,7 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -73,13 +74,28 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
         }
     }
 
-    private data class HitTarget(
+    internal data class HitTarget(
         val x: Float,
         val y: Float,
         val count: Int,
         val pinId: String,
         val title: String?
-    )
+    ) {
+        companion object {
+            fun nearest(targets: List<HitTarget>, x: Float, y: Float): HitTarget? {
+                var nearest: HitTarget? = null
+                var radius = 44f
+                for (target in targets) {
+                    val distance = hypot(target.x - x, target.y - y)
+                    if (distance < radius) {
+                        nearest = target
+                        radius = distance
+                    }
+                }
+                return nearest
+            }
+        }
+    }
 
     private data class SnapshotLayer(
         val bitmap: Bitmap,
@@ -111,6 +127,7 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
     private val activeFingers = HashSet<Int>()
     private var downX = 0f
     private var downY = 0f
+    private var needsPanAnchor = false
     private var lastX = 0f
     private var lastY = 0f
     private var didMoveGesture = false
@@ -229,6 +246,7 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
             when (event.type) {
                 SurfaceWire.INPUT_POINTER_DOWN -> {
                     activeFingers.add(event.pointerId)
+                    needsPanAnchor = false
                     downX = px
                     downY = py
                     lastX = px
@@ -238,6 +256,12 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
                 }
                 SurfaceWire.INPUT_POINTER_MOVE -> {
                     if (activeFingers.size != 1 || lastPinchScale != 1.0f) return
+                    if (needsPanAnchor) {
+                        lastX = px
+                        lastY = py
+                        needsPanAnchor = false
+                        return
+                    }
                     if (!didMoveGesture && hypot((px - downX).toDouble(), (py - downY).toDouble()) < 10.0) {
                         return
                     }
@@ -265,12 +289,15 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
                     dirty.set(true)
                 }
                 SurfaceWire.INPUT_POINTER_UP, SurfaceWire.INPUT_POINTER_CANCEL -> {
-                    activeFingers.remove(event.pointerId)
+                    if (!activeFingers.remove(event.pointerId)) return
+                    if (activeFingers.size == 1) {
+                        lastPinchScale = 1.0f
+                        needsPanAnchor = true
+                        didMoveGesture = true
+                    }
                     if (activeFingers.isNotEmpty()) return
                     if (!didMoveGesture && event.type == SurfaceWire.INPUT_POINTER_UP) {
-                        val hit = hitTargets.firstOrNull {
-                            hypot((it.x - px).toDouble(), (it.y - py).toDouble()) < 44.0
-                        }
+                        val hit = HitTarget.nearest(hitTargets, px, py)
                         if (hit != null) {
                             if (hit.count > 1) {
                                 val worldPx = NativeMapSurfaceMath.worldPixels(zoom, viewportWidth)
@@ -441,7 +468,13 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
                 "none" -> GoogleMap.MAP_TYPE_NONE
                 else -> GoogleMap.MAP_TYPE_NORMAL
             }
-            gMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(targetLat, targetLng), targetZoom.toFloat()))
+            val snapshotCamera = CameraPosition.Builder()
+                .target(LatLng(targetLat, targetLng))
+                .zoom(targetZoom.toFloat())
+                .bearing(0f)
+                .tilt(0f)
+                .build()
+            gMap.moveCamera(CameraUpdateFactory.newCameraPosition(snapshotCamera))
             gMap.setOnMapLoadedCallback {
                 if (!running.get() || id != requestId) return@setOnMapLoadedCallback
                 val camera = gMap.cameraPosition

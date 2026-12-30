@@ -37,7 +37,7 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
     private var latestFrame: CVPixelBuffer?
 
     private var activeFingers = Set<UInt8>()
-    private var lastTouchPoint = CGPoint.zero
+    private var lastTouchPoint: CGPoint?
     private var downTouchPoint = CGPoint.zero
     private var didMoveGesture = false
     private var lastPinchScale = 1.0
@@ -132,70 +132,6 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
         NativeMapSurfaceParser.zoomForUnits(unitsPerPixel, viewportSize: viewportSize)
     }
 
-    private func processInput(_ event: SurfaceInputEvent) {
-        guard sink != nil else { return }
-        let point = CGPoint(x: CGFloat(event.x) * viewportSize.width, y: CGFloat(event.y) * viewportSize.height)
-        let midpoint = CGPoint(x: viewportSize.width / 2.0, y: viewportSize.height / 2.0)
-
-        switch event.type {
-        case .pointerDown:
-            activeFingers.insert(event.pointerId)
-            downTouchPoint = point
-            lastTouchPoint = point
-            didMoveGesture = activeFingers.count > 1
-            lastPinchScale = 1.0
-            return
-        case .pointerMove:
-            guard activeFingers.count == 1, lastPinchScale == 1.0 else { return }
-            if !didMoveGesture && hypot(point.x - downTouchPoint.x, point.y - downTouchPoint.y) < 10.0 {
-                return
-            }
-            didMoveGesture = true
-            centerPoint.x -= Double(point.x - lastTouchPoint.x) * unitsPerPixel
-            centerPoint.y -= Double(point.y - lastTouchPoint.y) * unitsPerPixel
-            lastTouchPoint = point
-        case .pinch:
-            let factor = max(0.01, Double(event.param1))
-            let minUnits = NativeMapSurfaceParser.unitsForZoom(20.0, viewportSize: viewportSize)
-            let maxUnits = NativeMapSurfaceParser.unitsForZoom(1.0, viewportSize: viewportSize)
-            let nextUnits = min(maxUnits, max(minUnits, unitsPerPixel * lastPinchScale / factor))
-            centerPoint.x += Double(point.x - midpoint.x) * (unitsPerPixel - nextUnits)
-            centerPoint.y += Double(point.y - midpoint.y) * (unitsPerPixel - nextUnits)
-            unitsPerPixel = nextUnits
-            lastPinchScale = factor
-            didMoveGesture = true
-        case .pointerUp, .pointerCancel:
-            activeFingers.remove(event.pointerId)
-            guard activeFingers.isEmpty else { return }
-            handlePointerRelease(event: event, point: point, midpoint: midpoint)
-        default:
-            return
-        }
-        centerPoint.y = min(MKMapRect.world.maxY, max(MKMapRect.world.minY, centerPoint.y))
-        draw()
-    }
-
-    private func handlePointerRelease(event: SurfaceInputEvent, point: CGPoint, midpoint: CGPoint) {
-        if !didMoveGesture && event.type == .pointerUp,
-           let hit = hitTargets.first(where: { hypot($0.point.x - point.x, $0.point.y - point.y) < 42.0 }) {
-            if hit.count > 1 {
-                let minUnits = NativeMapSurfaceParser.unitsForZoom(20.0, viewportSize: viewportSize)
-                centerPoint.x += Double(hit.point.x - midpoint.x) * unitsPerPixel
-                centerPoint.y += Double(hit.point.y - midpoint.y) * unitsPerPixel
-                unitsPerPixel = max(minUnits, unitsPerPixel / 3.0)
-                selectedPinId = nil
-                scheduleSnapshot()
-            } else {
-                selectedPinId = hit.pinId
-            }
-        } else {
-            selectedPinId = nil
-            if didMoveGesture || cachedImage == nil {
-                scheduleSnapshot()
-            }
-        }
-    }
-
     private func scheduleSnapshot() {
         guard sink != nil else { return }
         snapshotGeneration += 1
@@ -276,6 +212,94 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
                 if self.needsRedraw {
                     self.draw()
                 }
+            }
+        }
+    }
+}
+
+private extension NativeMapSurfaceProducer {
+    func processInput(_ event: SurfaceInputEvent) {
+        guard sink != nil else { return }
+        let point = CGPoint(x: CGFloat(event.x) * viewportSize.width, y: CGFloat(event.y) * viewportSize.height)
+        let midpoint = CGPoint(x: viewportSize.width / 2.0, y: viewportSize.height / 2.0)
+
+        switch event.type {
+        case .pointerDown:
+            activeFingers.insert(event.pointerId)
+            downTouchPoint = point
+            lastTouchPoint = point
+            didMoveGesture = activeFingers.count > 1
+            lastPinchScale = 1.0
+            return
+        case .pointerMove:
+            guard activeFingers.count == 1, lastPinchScale == 1.0 else { return }
+            guard let previous = lastTouchPoint else {
+                lastTouchPoint = point
+                return
+            }
+            if !didMoveGesture && hypot(point.x - downTouchPoint.x, point.y - downTouchPoint.y) < 10.0 {
+                return
+            }
+            didMoveGesture = true
+            centerPoint.x -= Double(point.x - previous.x) * unitsPerPixel
+            centerPoint.y -= Double(point.y - previous.y) * unitsPerPixel
+            lastTouchPoint = point
+        case .pinch:
+            let factor = max(0.01, Double(event.param1))
+            let minUnits = NativeMapSurfaceParser.unitsForZoom(20.0, viewportSize: viewportSize)
+            let maxUnits = NativeMapSurfaceParser.unitsForZoom(1.0, viewportSize: viewportSize)
+            let nextUnits = min(maxUnits, max(minUnits, unitsPerPixel * lastPinchScale / factor))
+            centerPoint.x += Double(point.x - midpoint.x) * (unitsPerPixel - nextUnits)
+            centerPoint.y += Double(point.y - midpoint.y) * (unitsPerPixel - nextUnits)
+            unitsPerPixel = nextUnits
+            lastPinchScale = factor
+            didMoveGesture = true
+        case .pointerUp, .pointerCancel:
+            handlePointerRelease(event: event, point: point, midpoint: midpoint)
+        default:
+            return
+        }
+        centerPoint.y = min(MKMapRect.world.maxY, max(MKMapRect.world.minY, centerPoint.y))
+        draw()
+    }
+
+    func nearestTarget(to point: CGPoint) -> NativeMapHitTarget? {
+        var nearest: NativeMapHitTarget?
+        var radius: CGFloat = 42
+        for target in hitTargets {
+            let distance = hypot(target.point.x - point.x, target.point.y - point.y)
+            if distance < radius {
+                nearest = target
+                radius = distance
+            }
+        }
+        return nearest
+    }
+
+    func handlePointerRelease(event: SurfaceInputEvent, point: CGPoint, midpoint: CGPoint) {
+        guard activeFingers.remove(event.pointerId) != nil else { return }
+        if activeFingers.count == 1 {
+            lastPinchScale = 1.0
+            lastTouchPoint = nil
+            didMoveGesture = true
+        }
+        guard activeFingers.isEmpty else { return }
+        if !didMoveGesture && event.type == .pointerUp,
+           let hit = nearestTarget(to: point) {
+            if hit.count > 1 {
+                let minUnits = NativeMapSurfaceParser.unitsForZoom(20.0, viewportSize: viewportSize)
+                centerPoint.x += Double(hit.point.x - midpoint.x) * unitsPerPixel
+                centerPoint.y += Double(hit.point.y - midpoint.y) * unitsPerPixel
+                unitsPerPixel = max(minUnits, unitsPerPixel / 3.0)
+                selectedPinId = nil
+                scheduleSnapshot()
+            } else {
+                selectedPinId = hit.pinId
+            }
+        } else {
+            selectedPinId = nil
+            if didMoveGesture || cachedImage == nil {
+                scheduleSnapshot()
             }
         }
     }

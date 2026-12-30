@@ -213,7 +213,7 @@ function buildNativeOptions(options: NativeMapSurfaceOptions): Record<string, st
   if (options.mapType !== undefined) {
     nativeOptions.mapType = String(options.mapType);
   }
-  if (options.markers && options.markers.length > 0) {
+  if (options.markers !== undefined) {
     nativeOptions.markers = JSON.stringify(options.markers);
   }
   if (typeof options.nearbyPins === 'number' && Number.isFinite(options.nearbyPins) && options.nearbyPins > 0) {
