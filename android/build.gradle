@@ -83,6 +83,7 @@ dependencies {
     } else {
         implementation project(':capacitor-android')
     }
+    implementation project(':capgo-capacitor-native-surface')
 
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"

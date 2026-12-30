@@ -266,6 +266,7 @@ class CapacitorNativeMapView(
                         if (toBack) {
                             ToBackCompositorHelper.onToBackMapDestroyed(bridge.webView, id)
                         }
+                        NativeMapSurfaceProducer.detachGoogleMap(id)
                         mapView.onDestroy()
                         googleMap = null
                         clusterManager = null
@@ -1020,6 +1021,7 @@ class CapacitorNativeMapView(
             return
         }
         googleMap = map
+        NativeMapSurfaceProducer.attachGoogleMap(id, map)
         setListeners()
 
         val data = JSObject()
