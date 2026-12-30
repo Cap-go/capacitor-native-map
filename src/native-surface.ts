@@ -242,6 +242,7 @@ export class NativeMapSurface {
   private client: NativeSurfaceClient | null = null;
   private viewController: NativeViewController | null = null;
   private lifecycle = Promise.resolve();
+  private previousTouchAction?: { value: string; priority: string };
   private managedCanvas: HTMLCanvasElement | null = null;
 
   constructor(element: HTMLCanvasElement | HTMLElement, options: NativeMapSurfaceOptions = {}) {
@@ -321,6 +322,11 @@ export class NativeMapSurface {
       this.client = null;
       this.viewController = null;
       this.resolvedPlacement = undefined;
+      if (this.previousTouchAction) {
+        const { value, priority } = this.previousTouchAction;
+        this.element.style.setProperty('touch-action', value, priority);
+        this.previousTouchAction = undefined;
+      }
       this.managedCanvas?.remove();
       this.managedCanvas = null;
     }
@@ -330,6 +336,13 @@ export class NativeMapSurface {
    * Moves the native map camera (Mode A `'canvas'` mode).
    */
   public async setCamera(camera: NativeMapSurfaceCamera): Promise<SendSurfaceCommandResult> {
+    if (
+      !Number.isFinite(camera.lat) ||
+      !Number.isFinite(camera.lng) ||
+      (camera.zoom !== undefined && !Number.isFinite(camera.zoom))
+    ) {
+      throw new TypeError('Camera latitude, longitude and zoom must be finite numbers.');
+    }
     const payload: Record<string, string> = {
       lat: String(camera.lat),
       lng: String(camera.lng),
@@ -414,6 +427,12 @@ export class NativeMapSurface {
 
   private resolveCanvasElement(): HTMLCanvasElement {
     if (this.element.tagName.toLowerCase() === 'canvas') {
+      const { style } = this.element;
+      this.previousTouchAction = {
+        value: style.getPropertyValue('touch-action'),
+        priority: style.getPropertyPriority('touch-action'),
+      };
+      style.setProperty('touch-action', 'none');
       return this.element as HTMLCanvasElement;
     }
     const canvas = document.createElement('canvas');

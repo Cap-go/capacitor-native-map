@@ -310,9 +310,9 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
                 "setCamera" -> {
                     val curLat = NativeMapSurfaceMath.worldYToLat(centerWorldY)
                     val curLng = NativeMapSurfaceMath.worldXToLng(centerWorldX)
-                    val lat = payload["lat"]?.toDoubleOrNull()?.let(NativeMapSurfaceMath::clampLat) ?: curLat
-                    val lng = payload["lng"]?.toDoubleOrNull()?.let(NativeMapSurfaceMath::wrapLng) ?: curLng
-                    payload["zoom"]?.toDoubleOrNull()?.let { zoom = NativeMapSurfaceMath.clampZoom(it) }
+                    val lat = payload["lat"]?.toFiniteDoubleOrNull()?.let(NativeMapSurfaceMath::clampLat) ?: curLat
+                    val lng = payload["lng"]?.toFiniteDoubleOrNull()?.let(NativeMapSurfaceMath::wrapLng) ?: curLng
+                    payload["zoom"]?.toFiniteDoubleOrNull()?.let { zoom = NativeMapSurfaceMath.clampZoom(it) }
                     payload["mapType"]?.let {
                         mapType = NativeMapSurfaceMath.normalizeMapType(it)
                         snapshotLayer = null
@@ -747,3 +747,5 @@ class NativeMapSurfaceProducer(activity: Activity? = null) : NativeSurfaceProduc
         return delta
     }
 }
+
+internal fun String.toFiniteDoubleOrNull(): Double? = toDoubleOrNull()?.takeIf { it.isFinite() }

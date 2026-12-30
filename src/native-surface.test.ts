@@ -117,6 +117,36 @@ describe('NativeMapSurface', () => {
     expect(clientStop).toHaveBeenCalledTimes(1);
   });
 
+  test('restores caller canvas touch handling after startup failure and stop', async () => {
+    const canvas = document.createElement('canvas');
+    const surface = new NativeMapSurface(canvas);
+    clientStart.mockRejectedValueOnce(new Error('start failed'));
+    await expect(surface.start()).rejects.toThrow('start failed');
+    expect(canvas.style.getPropertyValue('touch-action')).toBe('');
+
+    canvas.style.setProperty('touch-action', 'pan-y', 'important');
+    await surface.start();
+    await surface.start();
+    expect(canvas.style.getPropertyValue('touch-action')).toBe('none');
+    await surface.stop();
+    expect(canvas.style.getPropertyValue('touch-action')).toBe('pan-y');
+    expect(canvas.style.getPropertyPriority('touch-action')).toBe('important');
+  });
+
+  test('rejects non-finite camera fields before sending a command', async () => {
+    const surface = new NativeMapSurface(document.createElement('canvas'));
+    await surface.start();
+    for (const field of ['lat', 'lng', 'zoom']) {
+      for (const value of [NaN, Infinity, -Infinity]) {
+        await expect(surface.setCamera({ lat: 0, lng: 0, [field]: value })).rejects.toThrow(TypeError);
+      }
+    }
+    expect(clientSendCommand).not.toHaveBeenCalled();
+    await surface.setCamera({ lat: 0, lng: 0 });
+    expect(clientSendCommand).toHaveBeenCalledWith('setCamera', { lat: '0', lng: '0' });
+    await surface.stop();
+  });
+
   test('starts Mode B same-layer view with native-map-view provider', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

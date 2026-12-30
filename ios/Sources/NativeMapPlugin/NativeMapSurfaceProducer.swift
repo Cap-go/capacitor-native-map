@@ -62,8 +62,7 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
     }
 
     public func stop() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+        DispatchQueue.main.async {
             self.sink = nil
             self.heartbeatTimer?.invalidate()
             self.heartbeatTimer = nil
@@ -172,6 +171,7 @@ public final class NativeMapSurfaceProducer: NSObject, NativeSurfaceProducer {
         default:
             return
         }
+        centerPoint.y = min(MKMapRect.world.maxY, max(MKMapRect.world.minY, centerPoint.y))
         draw()
     }
 

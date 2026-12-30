@@ -109,7 +109,7 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Install
 
-Android apps must list `@capgo/capacitor-native-surface` as a direct dependency so Capacitor includes its Gradle project. When upgrading an existing app, install both packages and run `cap sync` again, even if you only use the classic map API.
+To use `NativeMapSurface` on iOS or Android, install `@capgo/capacitor-native-surface` as a direct dependency and run `cap sync`. Android also requires this dependency for the classic map API so Capacitor includes its Gradle project.
 
 ```bash
 npm install @capgo/capacitor-native-map @capgo/capacitor-native-surface
