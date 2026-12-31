@@ -1,6 +1,6 @@
 {
   "name": "@capgo/capacitor-native-map",
-  "version": "9.0.0",
+  "version": "9.1.0",
   "description": "Native maps for Capacitor: Google Maps on Android, Apple MapKit on iOS, Google Maps JS on web",
   "license": "MPL-2.0",
   "main": "dist/plugin.cjs.js",
@@ -58,6 +58,7 @@
     "changelog:ai": "node scripts/generate-ai-changelog.mjs"
   },
   "dependencies": {
+    "@capgo/capacitor-native-surface": "^9.0.0",
     "@googlemaps/js-api-loader": "^2.0.2",
     "@googlemaps/markerclusterer": "^2.6.2",
     "@types/google.maps": "^3.58.1"
@@ -89,7 +90,6 @@
     "@capacitor/core": "^9.0.0"
   },
   "prettier": "@ionic/prettier-config",
-  "swiftlint": "@ionic/swiftlint-config",
   "capacitor": {
     "ios": {
       "src": "ios"
