@@ -83,16 +83,20 @@ class CapacitorNativeMapView(
                 parent.minimumHeight = bridge.webView.height
                 parent.minimumWidth = bridge.webView.width
 
-                val parentLayoutParams =
-                        FrameLayout.LayoutParams(
-                                getScaledPixels(bridge, config.width),
-                                getScaledPixels(bridge, config.height),
-                        )
-                parentLayoutParams.leftMargin = getScaledPixels(bridge, config.x)
-                parentLayoutParams.topMargin = getScaledPixels(bridge, config.y)
-
+                val webParent = (bridge.webView.parent) as ViewGroup
+                val widthPx = getScaledPixels(bridge, config.width)
+                val heightPx = getScaledPixels(bridge, config.height)
+                val leftMarginPx = getScaledPixels(bridge, config.x)
+                val topMarginPx = getScaledPixels(bridge, config.y)
                 parent.tag = id
-                parent.layoutParams = parentLayoutParams
+                parent.layoutParams =
+                        MapContainerLayout.createContainerLayoutParams(
+                                webParent,
+                                widthPx,
+                                heightPx,
+                                leftMarginPx,
+                                topMarginPx,
+                        )
 
                 val mapChildParams =
                         FrameLayout.LayoutParams(
@@ -101,8 +105,6 @@ class CapacitorNativeMapView(
                         )
                 mapView.layoutParams = mapChildParams
                 parent.addView(mapView)
-
-                val webParent = (bridge.webView.parent) as ViewGroup
                 if (toBack) {
                     webParent.addView(parent, 0)
                     ToBackCompositorHelper.onToBackMapCreated(bridge.webView, id)
@@ -187,16 +189,15 @@ class CapacitorNativeMapView(
     private fun applyLayoutFromConfig() {
         val bridge = delegate.bridge
         val parent = mapViewParent ?: return
-        val layoutParams = parent.layoutParams as? FrameLayout.LayoutParams
-            ?: FrameLayout.LayoutParams(
+        val hostParent = parent.parent as? ViewGroup ?: return
+        MapContainerLayout.updateContainerLayoutParams(
+                parent,
+                hostParent,
                 getScaledPixels(bridge, config.width),
                 getScaledPixels(bridge, config.height),
-            )
-        layoutParams.width = getScaledPixels(bridge, config.width)
-        layoutParams.height = getScaledPixels(bridge, config.height)
-        layoutParams.leftMargin = getScaledPixels(bridge, config.x)
-        layoutParams.topMargin = getScaledPixels(bridge, config.y)
-        parent.layoutParams = layoutParams
+                getScaledPixels(bridge, config.x),
+                getScaledPixels(bridge, config.y),
+        )
         val childParams =
                 (mapView.layoutParams as? FrameLayout.LayoutParams)
                         ?: FrameLayout.LayoutParams(
