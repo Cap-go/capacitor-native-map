@@ -33,8 +33,8 @@ internal object MapContainerLayout {
     ) {
         val existing = container.layoutParams
         val params =
-            if (existing != null && layoutParamsValidForHost(existing, hostParent)) {
-                existing as ViewGroup.MarginLayoutParams
+            if (existing != null && layoutParamsValidForHost(container, existing, hostParent)) {
+                existing
             } else {
                 marginLayoutParamsForHost(hostParent, widthPx, heightPx)
             }
@@ -55,13 +55,14 @@ internal object MapContainerLayout {
     }
 
     private fun layoutParamsValidForHost(
+        container: View,
         params: ViewGroup.LayoutParams,
         hostParent: ViewGroup,
     ): Boolean {
         return when (hostParent) {
             is CoordinatorLayout -> params is CoordinatorLayout.LayoutParams
             is FrameLayout -> params is FrameLayout.LayoutParams
-            else -> params is ViewGroup.MarginLayoutParams
+            else -> container.parent === hostParent || params is ViewGroup.MarginLayoutParams
         }
     }
 
