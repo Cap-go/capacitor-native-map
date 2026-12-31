@@ -10,6 +10,7 @@ export default {
       name: 'capacitorNativeMap',
       globals: {
         '@capacitor/core': 'capacitorExports',
+        '@capgo/capacitor-native-surface': 'capacitorNativeSurface',
       },
       sourcemap: true,
       inlineDynamicImports: true,
@@ -21,5 +22,5 @@ export default {
       inlineDynamicImports: true,
     },
   ],
-  external: ['@capacitor/core'],
+  external: ['@capacitor/core', '@capgo/capacitor-native-surface'],
 };
