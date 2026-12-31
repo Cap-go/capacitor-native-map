@@ -99,7 +99,7 @@ Requires **Capacitor 9+**. Plugin major version follows Capacitor (this package 
 v9 of `@capgo/capacitor-native-map` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
 
 ```bash
-npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-native-map@^9.0.0 @capgo/capacitor-native-surface@^9.0.0
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-native-map@^9.0.0
 npx cap sync
 ```
 
@@ -109,11 +109,30 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Install
 
-To use `NativeMapSurface` on iOS or Android, install `@capgo/capacitor-native-surface` as a direct dependency and run `cap sync`. Android also requires this dependency for the classic map API so Capacitor includes its Gradle project.
+```bash
+bun add @capgo/capacitor-native-map
+bunx cap sync
+```
+
+To use `NativeMapSurface` / `<native-map-canvas>` on iOS or Android, turn it on in your Capacitor config, then sync. Nothing else to install or edit: the sync hook adds the native code on iOS and Android. Apps using only the classic map API leave it off and ship no extra code.
+
+```ts
+import type { CapacitorConfig } from '@capacitor/cli';
+import type { NativeMapPluginConfig } from '@capgo/capacitor-native-map';
+
+const config: CapacitorConfig = {
+  plugins: {
+    NativeMap: {
+      nativeSurface: true,
+    } satisfies NativeMapPluginConfig,
+  },
+};
+
+export default config;
+```
 
 ```bash
-npm install @capgo/capacitor-native-map @capgo/capacitor-native-surface
-npx cap sync
+bunx cap sync
 ```
 
 ## iOS (MapKit)
@@ -186,7 +205,7 @@ The [example app](./example-app) opens in **overlay (`toBack`)** mode by default
 
 ### NativeSurface integration (`NativeMapSurface` & `<native-map-canvas>`)
 
-`@capgo/capacitor-native-map` registers both a **Mode A GPU-to-Canvas producer (`native-map`)** and a **Mode B same-layer native view provider (`native-map-view`)** with `@capgo/capacitor-native-surface`:
+`@capgo/capacitor-native-map` registers both a **Mode A GPU-to-Canvas producer (`native-map`)** and a **Mode B same-layer native view provider (`native-map-view`)** through Native Surface (enable it with `plugins.NativeMap.nativeSurface: true`, see [Install](#install)):
 
 - **Mode A (`mode: 'canvas'`)**: Streams interactive native map frames (Apple MapKit snapshots + pin clustering on iOS; hardware-accelerated map + optional Google Maps snapshot compositing on Android) into a real DOM `<canvas>` at 60 FPS with normal CSS `z-index`, `border-radius`, transforms, and scrolling.
 - **Mode B (`mode: 'same-layer'`)**: Embeds a genuine 3D vector `MKMapView` (iOS) or Google `MapView` (Android) via `NativeViewController`.
