@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import androidx.annotation.VisibleForTesting
 import app.capgo.nativesurface.core.NativeSurfaceManager
 import app.capgo.nativesurface.core.NativeSurfaceRegistry
 import com.getcapacitor.*
@@ -37,7 +38,8 @@ import org.json.JSONObject
                 ],
 )
 class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
-    private var maps: HashMap<String, CapacitorNativeMapView> = HashMap()
+    @VisibleForTesting
+    internal var maps: HashMap<String, CapacitorNativeMapView> = HashMap()
     private var cachedTouchEvents: HashMap<String, MutableList<MotionEvent>> = HashMap()
     private val tag: String = "CAP-NATIVE-MAP"
     private var touchEnabled: HashMap<String, Boolean> = HashMap()
@@ -161,9 +163,10 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
 
             val config = NativeMapConfig(configObject)
 
-            if (maps.contains(id)) {
+            val existingMap = maps[id]
+            if (existingMap != null) {
                 if (!forceCreate) {
-                    call.resolve()
+                    resolveWhenMapReady(call, id, existingMap)
                     return
                 }
 
@@ -176,26 +179,34 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
             newMap.toBack = toBack
             maps[id] = newMap
 
-            call.setKeepAlive(true)
-            CoroutineScope(Dispatchers.Main).launch {
-                try {
-                    newMap.awaitMapReady()
-                    if (maps[id] !== newMap) {
-                        throw NativeMapNotAvailable()
-                    }
-                    call.resolve()
-                } catch (e: NativeMapsError) {
-                    handleError(call, e)
-                } catch (e: Exception) {
-                    handleError(call, e)
-                } finally {
-                    call.release(bridge)
-                }
-            }
+            resolveWhenMapReady(call, id, newMap)
         } catch (e: NativeMapsError) {
             handleError(call, e)
         } catch (e: Exception) {
             handleError(call, e)
+        }
+    }
+
+    /**
+     * Resolves [call] once [map] is ready, or rejects it if [map] is torn down or replaced under
+     * [id] first. Used for new maps and for an existing map id reused without `forceCreate`.
+     */
+    private fun resolveWhenMapReady(call: PluginCall, id: String, map: CapacitorNativeMapView) {
+        call.setKeepAlive(true)
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                map.awaitMapReady()
+                if (maps[id] !== map) {
+                    throw NativeMapNotAvailable()
+                }
+                call.resolve()
+            } catch (e: NativeMapsError) {
+                handleError(call, e)
+            } catch (e: Exception) {
+                handleError(call, e)
+            } finally {
+                call.release(bridge)
+            }
         }
     }
 
