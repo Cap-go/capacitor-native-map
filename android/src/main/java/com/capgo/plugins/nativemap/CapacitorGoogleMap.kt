@@ -1,6 +1,7 @@
 package com.capgo.plugins.nativemap
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.*
 import android.location.Location
 import android.util.Log
@@ -23,7 +24,8 @@ import java.net.URL
 class CapacitorNativeMapView(
         val id: String,
         val config: NativeMapConfig,
-        val delegate: CapacitorNativeMapPlugin
+        val delegate: CapacitorNativeMapPlugin,
+        context: Context = delegate.bridge.context
 ) :
         OnCameraIdleListener,
         OnCameraMoveStartedListener,
@@ -57,14 +59,13 @@ class CapacitorNativeMapView(
     private var originalWebViewAlpha: Float? = null
 
     init {
-        val bridge = delegate.bridge
-
-        mapView = MapView(bridge.context, config.googleMapOptions)
+        mapView = MapView(context, config.googleMapOptions)
         initMap()
     }
 
     private fun initMap() {
         CoroutineScope(Dispatchers.Main).launch {
+            if (isDestroyed) return@launch
             mapView.onCreate(null)
             mapView.onStart()
             mapView.getMapAsync(this@CapacitorNativeMapView)
@@ -1018,6 +1019,9 @@ class CapacitorNativeMapView(
     }
 
     fun onDestroy() {
+        if (isDestroyed) return
+        isDestroyed = true
+        mapReadyGate.completeFailed(NativeMapNotAvailable())
         mapView.onDestroy()
     }
 
