@@ -69,4 +69,50 @@ final class TouchRoutingHitTestTests: XCTestCase {
             )
         )
     }
+
+    func testChildScrollViewRespectsCaptureRects() throws {
+        let childScrollClass = try XCTUnwrap(
+            NSClassFromString("WKChildScrollView") as? UIScrollView.Type,
+            "WebKit must expose WKChildScrollView as a UIScrollView subclass"
+        )
+        let childScrollView = childScrollClass.init(frame: webView.bounds)
+        XCTAssertTrue(childScrollView.isKind(of: childScrollClass))
+        assertScrollViewRespectsCaptureRects(childScrollView)
+    }
+
+    func testScrollViewRespectsCaptureRects() {
+        assertScrollViewRespectsCaptureRects(UIScrollView(frame: webView.bounds))
+    }
+
+    private func assertScrollViewRespectsCaptureRects(
+        _ scrollView: UIScrollView,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        // Opaque, so a pass-through comes from the scroll view rules and not the clear-background heuristic.
+        scrollView.backgroundColor = .white
+        TouchRoutingCache.updateRects(for: webView, rects: [CGRect(x: 250, y: 200, width: 120, height: 44)])
+        XCTAssertFalse(
+            ToBackTouchPassThrough.shouldPassThrough(
+                hitView: scrollView,
+                at: CGPoint(x: 280, y: 220),
+                in: webView,
+                routeTouchToMap: TouchRoutingCache.shouldRouteTouchToMap(at:in:)
+            ),
+            "Touch inside a capture rect must stay on the WebView",
+            file: file,
+            line: line
+        )
+        XCTAssertTrue(
+            ToBackTouchPassThrough.shouldPassThrough(
+                hitView: scrollView,
+                at: CGPoint(x: 50, y: 50),
+                in: webView,
+                routeTouchToMap: TouchRoutingCache.shouldRouteTouchToMap(at:in:)
+            ),
+            "Touch outside capture rects must reach the map",
+            file: file,
+            line: line
+        )
+    }
 }
