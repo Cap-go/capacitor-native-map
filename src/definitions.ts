@@ -246,6 +246,9 @@ export interface NativeMapConfig extends google.maps.MapOptions {
    */
   maxZoom?: number | null;
   /**
+   * NativeMapSurface canvas mode on iOS has a separate, size-dependent minimum
+   * zoom that keeps each MapKit snapshot within half the world on both axes.
+   *
    * The minimum zoom level which will be displayed on the map. If omitted, or
    * set to <code>null</code>, the minimum zoom from the current map type is
    * used instead. Valid zoom values are numbers from zero up to the supported

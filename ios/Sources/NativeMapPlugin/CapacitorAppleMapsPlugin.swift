@@ -112,6 +112,9 @@ public class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
     // MARK: - App lifecycle
 
     override public func load() {
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        NativeMapSurfaceRegistration.register()
+        #endif
         WKWebView.registerTouchRouting(plugin: self)
         TouchRoutingBridge.install(on: bridge?.webView)
         NotificationCenter.default.addObserver(
