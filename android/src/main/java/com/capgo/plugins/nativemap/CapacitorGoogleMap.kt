@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
+import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.maps.*
 import com.google.android.gms.maps.GoogleMap.*
 import com.google.android.gms.maps.model.*
@@ -25,7 +26,8 @@ class CapacitorNativeMapView @JvmOverloads constructor(
         val id: String,
         val config: NativeMapConfig,
         val delegate: CapacitorNativeMapPlugin,
-        context: Context = delegate.bridge.context
+        context: Context = delegate.bridge.context,
+        initializeMaps: (Context) -> Int = { MapsInitializer.initialize(it) }
 ) :
         OnCameraIdleListener,
         OnCameraMoveStartedListener,
@@ -53,12 +55,16 @@ class CapacitorNativeMapView @JvmOverloads constructor(
     private val mapReadyGate = MapReadyGate()
     private var debounceJob: Job? = null
     private var mapViewParent: FrameLayout? = null
+    private var isCreated = false
     private var isDestroyed = false
     var toBack: Boolean = false
     var isMapVisible: Boolean = true
     private var originalWebViewAlpha: Float? = null
 
     init {
+        // MapView queues callbacks indefinitely when Play services cannot initialize.
+        // Fail before registration so another create with the same ID can retry.
+        if (initializeMaps(context) != ConnectionResult.SUCCESS) throw NativeMapNotAvailable()
         mapView = MapView(context, config.googleMapOptions)
         initMap()
     }
@@ -67,6 +73,7 @@ class CapacitorNativeMapView @JvmOverloads constructor(
         CoroutineScope(Dispatchers.Main).launch {
             if (isDestroyed) return@launch
             mapView.onCreate(null)
+            isCreated = true
             mapView.onStart()
             mapView.getMapAsync(this@CapacitorNativeMapView)
             mapView.setWillNotDraw(false)
@@ -273,7 +280,7 @@ class CapacitorNativeMapView @JvmOverloads constructor(
                             ToBackCompositorHelper.onToBackMapDestroyed(bridge.webView, id)
                         }
                         NativeMapSurfaceProducer.detachGoogleMap(id)
-                        mapView.onDestroy()
+                        if (isCreated) mapView.onDestroy()
                         googleMap = null
                         clusterManager = null
                     }
@@ -1022,7 +1029,7 @@ class CapacitorNativeMapView @JvmOverloads constructor(
         if (isDestroyed) return
         isDestroyed = true
         mapReadyGate.completeFailed(NativeMapNotAvailable())
-        mapView.onDestroy()
+        if (isCreated) mapView.onDestroy()
     }
 
     suspend fun awaitMapReady() {

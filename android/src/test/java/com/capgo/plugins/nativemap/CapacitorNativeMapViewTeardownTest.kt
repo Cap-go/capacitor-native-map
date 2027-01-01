@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.PluginCall
+import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.internal.IGoogleMapDelegate
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,14 +29,31 @@ import java.lang.reflect.Proxy
 class CapacitorNativeMapViewTeardownTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun newMapView(): CapacitorNativeMapView {
+    private fun newMapView(status: Int = ConnectionResult.SUCCESS): CapacitorNativeMapView {
         val config =
                 NativeMapConfig(
                         JSONObject(
                                 """{"width":100,"height":100,"x":0,"y":0,"zoom":1,"center":{"lat":0,"lng":0}}"""
                         )
                 )
-        return CapacitorNativeMapView("teardown-map", config, CapacitorNativeMapPlugin(), context)
+        return CapacitorNativeMapView("teardown-map", config, CapacitorNativeMapPlugin(), context) { status }
+    }
+
+    @Test
+    fun unavailablePlayServicesFailsBeforeRegistration() {
+        for (status in listOf(ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_DISABLED,
+                ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED, ConnectionResult.SERVICE_INVALID)) {
+            assertThrows(NativeMapNotAvailable::class.java) { newMapView(status) }
+        }
+    }
+
+    @Test
+    fun destroyBeforeInitializationRejectsWithoutDestroyingAnUncreatedView() {
+        val view = newMapView()
+        val pending = startPendingCreate(view)
+        view.onDestroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertRejectedWithNotAvailable(pending)
     }
 
     private fun stubGoogleMap(): GoogleMap {
