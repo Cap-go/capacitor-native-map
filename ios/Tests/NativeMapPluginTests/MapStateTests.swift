@@ -31,6 +31,35 @@ final class MapStateTests: XCTestCase {
         wait(for: [drained], timeout: 1)
     }
 
+    /// Regression for #17. Check ground scale independently of the zoom inverse.
+    func testZoomGroundScaleAtLatitudes() {
+        for latitude in [0.0, 40.0, 45.0, 60.0, -60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            for (width, height) in [(390.0, 844.0), (844.0, 390.0)] {
+                let rect = zoomMapRect(center: center, zoom: 17, width: width, height: height)
+                let metresPerPoint = MKMetersPerMapPointAtLatitude(latitude)
+                let expected = 156543.03392 * cos(latitude * .pi / 180) / pow(2.0, 17.0)
+                XCTAssertEqual(rect.size.width / width * metresPerPoint, expected, accuracy: 0.0001)
+                XCTAssertEqual(rect.size.height / height * metresPerPoint, expected, accuracy: 0.0001)
+                let delta = MKCoordinateRegion(rect).span.longitudeDelta
+                XCTAssertEqual(longitudeDeltaToZoom(delta, widthPoints: width), 17, accuracy: 0.0001)
+            }
+        }
+    }
+
+    func testMapKitZoomAfterFittingViewport() throws {
+        let map = try makeMap()
+        flushMainQueue()
+        map.mapView.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        for latitude in [0.0, 40.0, 60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            map.setCameraInternal(coordinate: center, zoom: 17, animate: false)
+            XCTAssertEqual(map.currentZoom(), 17, accuracy: 0.05, "latitude \(latitude)")
+            let span = map.mapView.region.span.longitudeDelta
+            XCTAssertEqual(span, 360 * 390 / (256 * 131072.0), accuracy: 0.0001)
+        }
+    }
+
     // MARK: - Markers
 
     func testAddAndRemoveMarkersTrackIds() throws {

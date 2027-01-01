@@ -18,34 +18,6 @@ class CapacitorNativeMapTests: XCTestCase {
         }
     }
 
-    /// Regression for #17. Check ground scale independently of the zoom inverse.
-    func testZoomGroundScaleAtLatitudes() {
-        for latitude in [0.0, 40.0, 45.0, 60.0, -60.0] {
-            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
-            for (width, height) in [(390.0, 844.0), (844.0, 390.0)] {
-                let rect = zoomMapRect(center: center, zoom: 17, width: width, height: height)
-                let metresPerPoint = MKMetersPerMapPointAtLatitude(latitude)
-                let expected = 156543.03392 * cos(latitude * .pi / 180) / pow(2.0, 17.0)
-                XCTAssertEqual(rect.size.width / width * metresPerPoint, expected, accuracy: 0.0001)
-                XCTAssertEqual(rect.size.height / height * metresPerPoint, expected, accuracy: 0.0001)
-                let delta = MKCoordinateRegion(rect).span.longitudeDelta
-                XCTAssertEqual(longitudeDeltaToZoom(delta, widthPoints: width), 17, accuracy: 0.0001)
-            }
-        }
-    }
-
-    @MainActor
-    func testMapKitZoomAfterFittingViewport() {
-        let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        for latitude in [0.0, 40.0, 60.0] {
-            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
-            let rect = zoomMapRect(center: center, zoom: 17, width: 390, height: 844)
-            map.setVisibleMapRect(rect, animated: false)
-            let zoom = longitudeDeltaToZoom(map.region.span.longitudeDelta, widthPoints: 390)
-            XCTAssertEqual(zoom, 17, accuracy: 0.05, "latitude \(latitude)")
-        }
-    }
-
     /// A larger zoom must produce a narrower longitude span.
     func testHigherZoomIsNarrower() {
         let width = 390.0
