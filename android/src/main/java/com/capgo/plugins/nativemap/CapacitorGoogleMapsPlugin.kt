@@ -10,8 +10,6 @@ import android.graphics.RectF
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
-import app.capgo.nativesurface.core.NativeSurfaceManager
-import app.capgo.nativesurface.core.NativeSurfaceRegistry
 import com.getcapacitor.*
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
@@ -50,10 +48,7 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
     override fun load() {
         super.load()
 
-        NativeSurfaceManager.setApplicationContext(this.context)
-        val host = java.lang.ref.WeakReference(activity)
-        NativeSurfaceRegistry.registerProducer("native-map") { NativeMapSurfaceProducer(host.get()) }
-        NativeSurfaceRegistry.registerViewProvider(NativeMapViewProvider.shared)
+        NativeMapSurfaceSupport.register(this.context, activity, bridge)
 
         MapsInitializer.initialize(this.context, MapsInitializer.Renderer.LATEST, this)
 
@@ -117,31 +112,31 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
     override fun handleOnStart() {
         super.handleOnStart()
         maps.forEach { it.value.onStart() }
-        NativeMapViewProvider.shared.onStart()
+        NativeMapSurfaceSupport.onStart()
     }
 
     override fun handleOnResume() {
         super.handleOnResume()
         maps.forEach { it.value.onResume() }
-        NativeMapViewProvider.shared.onResume()
+        NativeMapSurfaceSupport.onResume()
     }
 
     override fun handleOnPause() {
         super.handleOnPause()
         maps.forEach { it.value.onPause() }
-        NativeMapViewProvider.shared.onPause()
+        NativeMapSurfaceSupport.onPause()
     }
 
     override fun handleOnStop() {
         super.handleOnStop()
         maps.forEach { it.value.onStop() }
-        NativeMapViewProvider.shared.onStop()
+        NativeMapSurfaceSupport.onStop()
     }
 
     override fun handleOnDestroy() {
         super.handleOnDestroy()
         maps.forEach { it.value.onDestroy() }
-        NativeMapViewProvider.shared.onDestroy()
+        NativeMapSurfaceSupport.onDestroy()
     }
 
     @PluginMethod

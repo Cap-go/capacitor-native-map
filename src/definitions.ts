@@ -159,6 +159,19 @@ export interface StyleSpan {
 }
 
 /**
+ * Capacitor config options, set under `plugins.NativeMap` in your capacitor config.
+ */
+export interface NativeMapPluginConfig {
+  /**
+   * Compile in the Native Surface canvas mode (`NativeMapSurface` and `<native-map-canvas>`).
+   * Disabled by default. Run `bunx cap sync` and rebuild the native app after changing it.
+   * Nothing else to install: the sync hook adds the native code on iOS and Android.
+   * @default false
+   */
+  nativeSurface?: boolean;
+}
+
+/**
  * For web, all the javascript Google Maps options are available as
  * NativeMapConfig extends google.maps.MapOptions.
  * For iOS and Android only the config options declared on NativeMapConfig are available.

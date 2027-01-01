@@ -14,6 +14,8 @@ final class NativeMapSurfaceGeometryTests: XCTestCase {
         XCTAssertEqual(NativeMapSurfaceGeometry.normalized(MKMapPoint(x: width, y: 0)).x, 0)
     }
 
+    // NativeMapSurfaceParser only exists when the sync hook links Native Surface (plugins.NativeMap.nativeSurface).
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
     func testSnapshotFitsWorldAtLowZoomAndNearBothPoles() {
         let world = MKMapRect.world
         let viewport = CGSize(width: 780, height: 1200)
@@ -48,6 +50,7 @@ final class NativeMapSurfaceGeometryTests: XCTestCase {
         let small = CGSize(width: 150, height: 100)
         XCTAssertEqual(NativeMapSurfaceParser.unitsForZoom(1, viewportSize: small), world.width / 512)
     }
+    #endif
 
     func testRenderedBoundsUseSnapshotScaleAndOffset() {
         let request = MKMapRect(x: 100000000, y: 120000000, width: 800000, height: 600000)
