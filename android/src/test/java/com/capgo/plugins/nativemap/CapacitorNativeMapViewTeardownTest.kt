@@ -3,6 +3,8 @@ package com.capgo.plugins.nativemap
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.getcapacitor.JSObject
+import com.getcapacitor.PluginCall
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.internal.IGoogleMapDelegate
 import kotlinx.coroutines.CoroutineScope
@@ -72,5 +74,35 @@ class CapacitorNativeMapViewTeardownTest {
 
         view.onDestroy()
         assertRejectedWithNotAvailable(startPendingCreate(view))
+    }
+
+    @Test
+    fun duplicateCreateWaitsForExistingMapAndRejectsOnTeardown() {
+        val view = newMapView()
+        val plugin = view.delegate
+        val mapsField = plugin.javaClass.getDeclaredField("maps").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val maps = mapsField.get(plugin) as MutableMap<String, CapacitorNativeMapView>
+        maps[view.id] = view
+        val data = JSObject().apply {
+            put("id", view.id)
+            put("config", JSObject("""{"width":100,"height":100,"x":0,"y":0,"zoom":1,"center":{"lat":0,"lng":0}}"""))
+        }
+        val call = object : PluginCall(null, "NativeMap", "1", "create", data) {
+            var resolved = false
+            var rejected = false
+            override fun resolve() { resolved = true }
+            override fun reject(message: String?, code: String?) { rejected = true }
+        }
+
+        plugin.create(call)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(call.resolved)
+        assertFalse(call.rejected)
+
+        view.onDestroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(call.rejected)
+        assertFalse(call.resolved)
     }
 }

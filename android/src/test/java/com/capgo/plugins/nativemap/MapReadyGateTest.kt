@@ -1,7 +1,7 @@
 package com.capgo.plugins.nativemap
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,12 +15,11 @@ class MapReadyGateTest {
         val gate = MapReadyGate()
         var ready = false
 
-        val waiter = async {
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) {
             gate.awaitReady()
             ready = true
         }
 
-        delay(50)
         assertFalse(ready)
 
         gate.completeReady()
@@ -32,7 +31,7 @@ class MapReadyGateTest {
     fun awaitReadyThrowsWhenCreateFailsBeforeReady() = runBlocking {
         val gate = MapReadyGate()
 
-        val waiter = async {
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) {
             try {
                 gate.awaitReady()
                 false
@@ -41,7 +40,7 @@ class MapReadyGateTest {
             }
         }
 
-        delay(20)
+        assertFalse(waiter.isCompleted)
         gate.completeFailed(NativeMapNotAvailable())
 
         assertTrue(waiter.await())
@@ -56,12 +55,11 @@ class MapReadyGateTest {
         val gate = MapReadyGate()
         val events = ConcurrentLinkedQueue<String>()
 
-        val createJob = async {
+        val createJob = async(start = CoroutineStart.UNDISPATCHED) {
             gate.awaitReady()
             events.add("create_resolve")
         }
 
-        delay(50)
         assertFalse(events.contains("create_resolve"))
 
         events.add("onMapReady")

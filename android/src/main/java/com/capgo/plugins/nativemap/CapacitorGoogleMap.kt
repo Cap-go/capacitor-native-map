@@ -21,7 +21,7 @@ import kotlinx.coroutines.*
 import java.io.InputStream
 import java.net.URL
 
-class CapacitorNativeMapView(
+class CapacitorNativeMapView @JvmOverloads constructor(
         val id: String,
         val config: NativeMapConfig,
         val delegate: CapacitorNativeMapPlugin,
@@ -1027,6 +1027,7 @@ class CapacitorNativeMapView(
 
     suspend fun awaitMapReady() {
         mapReadyGate.awaitReady()
+        if (isDestroyed) throw NativeMapNotAvailable()
     }
 
     override fun onMapReady(map: GoogleMap) {

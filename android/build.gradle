@@ -93,7 +93,6 @@ dependencies {
 
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
-    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion"
     testImplementation "androidx.test:core:1.7.0"
     testImplementation "org.robolectric:robolectric:4.15.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
