@@ -4,6 +4,11 @@ import Foundation
 import Capacitor
 import MapKit
 import UIKit
+#if canImport(CapacitorNativeSurfacePlugin)
+import CapacitorNativeSurfacePlugin
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
 
 /**
  * Bridges the JS API to native MapKit and relays map events back to JS.
@@ -114,6 +119,10 @@ public class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
     override public func load() {
         #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
         NativeMapSurfaceRegistration.register()
+        #endif
+        #if canImport(CapacitorNativeSurfacePlugin) || canImport(CapgoCapacitorNativeSurface)
+        // Apps turn this on with plugins.NativeMap.nativeSurface; they never register NativeSurface themselves.
+        CapacitorNativeSurfacePlugin.ensureRegistered(on: bridge)
         #endif
         WKWebView.registerTouchRouting(plugin: self)
         TouchRoutingBridge.install(on: bridge?.webView)

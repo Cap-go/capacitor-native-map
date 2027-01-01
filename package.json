@@ -1,6 +1,6 @@
 {
   "name": "@capgo/capacitor-native-map",
-  "version": "9.1.0",
+  "version": "9.2.0",
   "description": "Native maps for Capacitor: Google Maps on Android, Apple MapKit on iOS, Google Maps JS on web",
   "license": "MPL-2.0",
   "main": "dist/plugin.cjs.js",
@@ -9,13 +9,16 @@
   "unpkg": "dist/plugin.js",
   "files": [
     "android/src/main/",
+    "android/src/surface/",
+    "android/src/withoutSurface/",
     "android/build.gradle",
     "dist/",
     "ios/Sources",
     "ios/Tests",
     "Package.swift",
     "CapgoCapacitorNativeMap.podspec",
-    "android/proguard-rules.pro"
+    "android/proguard-rules.pro",
+    "scripts/native-surface-hook.cjs"
   ],
   "author": "Martin Donadieu",
   "repository": {
@@ -55,10 +58,14 @@
     "prepublishOnly": "bun run build",
     "check:wiring": "node scripts/check-capacitor-plugin-wiring.mjs",
     "check:cap9-deprecated": "node scripts/check-cap9-deprecated.mjs",
-    "changelog:ai": "node scripts/generate-ai-changelog.mjs"
+    "changelog:ai": "node scripts/generate-ai-changelog.mjs",
+    "capacitor:sync:before": "node scripts/native-surface-hook.cjs before",
+    "capacitor:sync:after": "node scripts/native-surface-hook.cjs after",
+    "capacitor:update:before": "node scripts/native-surface-hook.cjs before",
+    "capacitor:update:after": "node scripts/native-surface-hook.cjs after"
   },
   "dependencies": {
-    "@capgo/capacitor-native-surface": "^9.0.0",
+    "@capgo/capacitor-native-surface": "^9.1.1",
     "@googlemaps/js-api-loader": "^2.0.2",
     "@googlemaps/markerclusterer": "^2.6.2",
     "@types/google.maps": "^3.58.1"

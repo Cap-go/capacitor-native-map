@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-namespace */
+import type { NativeMapPluginConfig } from './definitions';
 import { LatLngBounds, MapType, Marker, Polygon, Circle, Polyline, StyleSpan } from './definitions';
 import { NativeMap } from './map';
 import {
@@ -32,6 +33,7 @@ export type {
   NativeMapSurfaceCamera,
   GenerateNearbyPinsOptions,
   NativeMapSurfaceOptions,
+  NativeMapPluginConfig,
 };
 
 declare global {
