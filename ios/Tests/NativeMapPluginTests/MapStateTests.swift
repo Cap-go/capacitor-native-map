@@ -37,10 +37,16 @@ final class MapStateTests: XCTestCase {
             let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
             for (width, height) in [(390.0, 844.0), (844.0, 390.0)] {
                 let rect = zoomMapRect(center: center, zoom: 17, width: width, height: height)
-                let metresPerPoint = MKMetersPerMapPointAtLatitude(latitude)
-                let expected = 156543.03392 * cos(latitude * .pi / 180) / pow(2.0, 17.0)
-                XCTAssertEqual(rect.size.width / width * metresPerPoint, expected, accuracy: 0.0001)
-                XCTAssertEqual(rect.size.height / height * metresPerPoint, expected, accuracy: 0.0001)
+                // Measure one screen point on each axis using the Web Mercator
+                // sphere. MapKit's native metres-per-map-point uses a different scale.
+                let origin = MKMapPoint(center)
+                let east = MKMapPoint(x: origin.x + rect.size.width / width, y: origin.y).coordinate
+                let north = MKMapPoint(x: origin.x, y: origin.y - rect.size.height / height).coordinate
+                let metresPerDegree = 6_378_137.0 * Double.pi / 180
+                let factor = cos(latitude * .pi / 180)
+                let expected = 156543.03392 * factor / pow(2.0, 17.0)
+                XCTAssertEqual((east.longitude - center.longitude) * metresPerDegree * factor, expected, accuracy: 0.0001)
+                XCTAssertEqual((north.latitude - latitude) * metresPerDegree, expected, accuracy: 0.0001)
                 let delta = MKCoordinateRegion(rect).span.longitudeDelta
                 XCTAssertEqual(longitudeDeltaToZoom(delta, widthPoints: width), 17, accuracy: 0.0001)
             }
