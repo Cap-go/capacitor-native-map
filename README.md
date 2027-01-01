@@ -135,7 +135,7 @@ export default config;
 bunx cap sync
 ```
 
-Upgrading: Native Surface is now off until you set `nativeSurface: true`. If your app lists `@capgo/capacitor-native-surface` as its own dependency, remove it; this plugin brings it.
+Upgrading: Native Surface is now off until you set `nativeSurface: true`. If your app lists `@capgo/capacitor-native-surface` only for this plugin, remove it: this plugin brings it. Keep it (at 9.1.0 or later) only if your own code imports Native Surface.
 
 ## iOS (MapKit)
 
