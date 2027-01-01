@@ -8,6 +8,11 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    NativeMap: {
+      nativeSurface: true,
+    },
+  },
 };
 
 export default config;

@@ -36,6 +36,8 @@ if (System.getenv("CAP_PLUGIN_PUBLISH") == "true") {
     apply from: file('../../scripts/android/publish-module.gradle')
 }
 
+def nativeSurface = findProject(':capgo-capacitor-native-surface')
+
 android {
     namespace = "com.capgo.plugins.nativemap"
     compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
@@ -65,6 +67,19 @@ android {
     publishing {
         singleVariant("release")
     }
+    sourceSets {
+        main {
+            kotlin.srcDir nativeSurface ? 'src/surface/java' : 'src/withoutSurface/java'
+            if (!nativeSurface) {
+                kotlin.exclude '**/NativeMapSurfaceProducer.kt', '**/NativeMapViewProvider.kt'
+            }
+        }
+        test {
+            if (!nativeSurface) {
+                kotlin.exclude '**/NativeMapHitTargetTest.kt', '**/NativeMapSurfaceCameraTest.kt'
+            }
+        }
+    }
     dependencies {
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$kotlinxCoroutinesVersion")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion")
@@ -89,7 +104,7 @@ dependencies {
     } else {
         implementation project(':capacitor-android')
     }
-    implementation project(':capgo-capacitor-native-surface')
+    if (nativeSurface) implementation nativeSurface
 
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
