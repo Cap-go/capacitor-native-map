@@ -12,46 +12,37 @@ class CapacitorNativeMapTests: XCTestCase {
     func testZoomRoundTrip() {
         let width = 390.0 // typical iPhone point width
         for zoom in stride(from: 3.0, through: 18.0, by: 1.0) {
-            let delta = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: 0)
-            let recovered = longitudeDeltaToZoom(delta, widthPoints: width, latitude: 0)
+            let delta = zoomToLongitudeDelta(zoom, widthPoints: width)
+            let recovered = longitudeDeltaToZoom(delta, widthPoints: width)
             XCTAssertEqual(zoom, recovered, accuracy: 0.0001, "zoom \(zoom) did not round-trip")
         }
     }
 
-    /// Zoom conversion must round-trip at representative latitudes (Google zoom semantics).
-    func testZoomRoundTripAtLatitudes() {
-        let width = 390.0
-        let zoom = 17.0
-        for latitude in [0.0, 45.0, 60.0] {
-            let delta = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: latitude)
-            let recovered = longitudeDeltaToZoom(delta, widthPoints: width, latitude: latitude)
-            XCTAssertEqual(zoom, recovered, accuracy: 0.0001, "latitude \(latitude) did not round-trip")
+    /// Regression for #17. Check ground scale independently of the zoom inverse.
+    func testZoomGroundScaleAtLatitudes() {
+        for latitude in [0.0, 40.0, 45.0, 60.0, -60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            for (width, height) in [(390.0, 844.0), (844.0, 390.0)] {
+                let rect = zoomMapRect(center: center, zoom: 17, width: width, height: height)
+                let metresPerPoint = MKMetersPerMapPointAtLatitude(latitude)
+                let expected = 156543.03392 * cos(latitude * .pi / 180) / pow(2.0, 17.0)
+                XCTAssertEqual(rect.size.width / width * metresPerPoint, expected, accuracy: 0.0001)
+                XCTAssertEqual(rect.size.height / height * metresPerPoint, expected, accuracy: 0.0001)
+                let delta = MKCoordinateRegion(rect).span.longitudeDelta
+                XCTAssertEqual(longitudeDeltaToZoom(delta, widthPoints: width), 17, accuracy: 0.0001)
+            }
         }
     }
 
-    /// Higher latitude must narrow the longitude span at the same API zoom (cos(lat) correction).
-    func testZoomLongitudeDeltaScalesWithLatitude() {
-        let width = 390.0
-        let zoom = 12.0
-        let atEquator = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: 0)
-        let at45 = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: 45)
-        let at60 = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: 60)
-        XCTAssertGreaterThan(atEquator, at45)
-        XCTAssertGreaterThan(at45, at60)
-        XCTAssertEqual(at45, atEquator * cos(45 * .pi / 180), accuracy: 1e-6)
-        XCTAssertEqual(at60, atEquator * cos(60 * .pi / 180), accuracy: 1e-6)
-    }
-
-    /// Matches issue #17 workaround: `zoom + log2(1 / cos(lat))` before equatorial span.
-    func testZoomMatchesAndroidWorkaroundAtLatitudes() {
-        let width = 390.0
-        let zoom = 17.0
-        for latitude in [0.0, 45.0, 60.0] {
-            let cosLat = mercatorCosLatitudeFactor(latitude)
-            let adjustedZoom = zoom + log2(1.0 / cosLat)
-            let viaWorkaround = 360.0 * width / (256.0 * pow(2.0, adjustedZoom))
-            let direct = zoomToLongitudeDelta(zoom, widthPoints: width, latitude: latitude)
-            XCTAssertEqual(direct, viaWorkaround, accuracy: 1e-9, "latitude \(latitude)")
+    @MainActor
+    func testMapKitZoomAfterFittingViewport() {
+        let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        for latitude in [0.0, 40.0, 60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            let rect = zoomMapRect(center: center, zoom: 17, width: 390, height: 844)
+            map.setVisibleMapRect(rect, animated: false)
+            let zoom = longitudeDeltaToZoom(map.region.span.longitudeDelta, widthPoints: 390)
+            XCTAssertEqual(zoom, 17, accuracy: 0.05, "latitude \(latitude)")
         }
     }
 
@@ -59,21 +50,21 @@ class CapacitorNativeMapTests: XCTestCase {
     func testHigherZoomIsNarrower() {
         let width = 390.0
         XCTAssertGreaterThan(
-            zoomToLongitudeDelta(5, widthPoints: width, latitude: 0),
-            zoomToLongitudeDelta(12, widthPoints: width, latitude: 0)
+            zoomToLongitudeDelta(5, widthPoints: width),
+            zoomToLongitudeDelta(12, widthPoints: width)
         )
     }
 
     /// A zero/invalid viewport width must fall back rather than divide by zero.
     func testZoomToDeltaHandlesZeroWidth() {
-        let delta = zoomToLongitudeDelta(10, widthPoints: 0, latitude: 0)
+        let delta = zoomToLongitudeDelta(10, widthPoints: 0)
         XCTAssertTrue(delta.isFinite)
         XCTAssertGreaterThan(delta, 0)
     }
 
     /// A zero span must not produce a non-finite zoom.
     func testLongitudeDeltaToZoomHandlesZeroDelta() {
-        let zoom = longitudeDeltaToZoom(0, widthPoints: 390, latitude: 0)
+        let zoom = longitudeDeltaToZoom(0, widthPoints: 390)
         XCTAssertTrue(zoom.isFinite)
     }
 
