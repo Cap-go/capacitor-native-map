@@ -37,6 +37,22 @@ func longitudeDeltaToZoom(_ delta: Double, widthPoints: Double) -> Double {
     return log2(360.0 * width / (256.0 * safeDelta))
 }
 
+/// Fit in projected map points. Using the same degrees per point on both axes
+/// makes MapKit widen the region to fit its latitude span away from the equator.
+func zoomMapRect(center: CLLocationCoordinate2D, zoom: Double, width: Double, height: Double) -> MKMapRect {
+    let point = MKMapPoint(center)
+    let world = MKMapRect.world.size.width
+    let scale = min(zoomToLongitudeDelta(zoom, widthPoints: width), 360) / 360
+    let mapWidth = world * scale
+    let mapHeight = min(world, mapWidth * height / max(width, 1))
+    return MKMapRect(
+        x: point.x - mapWidth / 2,
+        y: point.y - mapHeight / 2,
+        width: mapWidth,
+        height: mapHeight
+    )
+}
+
 /// Clamps a Google-style zoom to an optional `[minZoom, maxZoom]` range. A nil
 /// bound means unbounded on that side; if `minZoom > maxZoom` the ceiling wins.
 /// Pure so the clamp behavior can be unit-tested without an `MKMapView`.
@@ -375,11 +391,8 @@ public class Map: NSObject, UIGestureRecognizerDelegate {
 
             let width = Double(mapView.bounds.width > 0 ? mapView.bounds.width : UIScreen.main.bounds.width)
             let height = Double(mapView.bounds.height > 0 ? mapView.bounds.height : UIScreen.main.bounds.height)
-            let lonDelta = min(zoomToLongitudeDelta(clampedZoom, widthPoints: width), 360.0)
-            let latDelta = min(lonDelta * (height / max(width, 1)), 180.0)
-            let span = MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-            let region = mapView.regionThatFits(MKCoordinateRegion(center: center, span: span))
-            mapView.setRegion(region, animated: animate)
+            let rect = zoomMapRect(center: center, zoom: clampedZoom, width: width, height: height)
+            mapView.setVisibleMapRect(rect, animated: animate)
         } else if coordinate != nil {
             mapView.setCenter(center, animated: animate)
         }

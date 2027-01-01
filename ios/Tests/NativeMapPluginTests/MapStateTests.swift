@@ -31,6 +31,41 @@ final class MapStateTests: XCTestCase {
         wait(for: [drained], timeout: 1)
     }
 
+    /// Regression for #17. Check ground scale independently of the zoom inverse.
+    func testZoomGroundScaleAtLatitudes() {
+        for latitude in [0.0, 40.0, 45.0, 60.0, -60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            for (width, height) in [(390.0, 844.0), (844.0, 390.0)] {
+                let rect = zoomMapRect(center: center, zoom: 17, width: width, height: height)
+                // Measure one screen point on each axis using the Web Mercator
+                // sphere. MapKit's native metres-per-map-point uses a different scale.
+                let origin = MKMapPoint(center)
+                let east = MKMapPoint(x: origin.x + rect.size.width / width, y: origin.y).coordinate
+                let north = MKMapPoint(x: origin.x, y: origin.y - rect.size.height / height).coordinate
+                let metresPerDegree = 6_378_137.0 * Double.pi / 180
+                let factor = cos(latitude * .pi / 180)
+                let expected = 156543.03392 * factor / pow(2.0, 17.0)
+                XCTAssertEqual((east.longitude - center.longitude) * metresPerDegree * factor, expected, accuracy: 0.0001)
+                XCTAssertEqual((north.latitude - latitude) * metresPerDegree, expected, accuracy: 0.0001)
+                let delta = MKCoordinateRegion(rect).span.longitudeDelta
+                XCTAssertEqual(longitudeDeltaToZoom(delta, widthPoints: width), 17, accuracy: 0.0001)
+            }
+        }
+    }
+
+    func testMapKitZoomAfterFittingViewport() throws {
+        let map = try makeMap()
+        flushMainQueue()
+        map.mapView.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        for latitude in [0.0, 40.0, 60.0] {
+            let center = CLLocationCoordinate2D(latitude: latitude, longitude: -75)
+            map.setCameraInternal(coordinate: center, zoom: 17, animate: false)
+            XCTAssertEqual(map.currentZoom(), 17, accuracy: 0.05, "latitude \(latitude)")
+            let span = map.mapView.region.span.longitudeDelta
+            XCTAssertEqual(span, 360 * 390 / (256 * 131072.0), accuracy: 0.0001)
+        }
+    }
+
     // MARK: - Markers
 
     func testAddAndRemoveMarkersTrackIds() throws {
