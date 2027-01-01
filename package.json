@@ -65,7 +65,7 @@
     "capacitor:update:after": "node scripts/native-surface-hook.cjs after"
   },
   "dependencies": {
-    "@capgo/capacitor-native-surface": "^9.1.0",
+    "@capgo/capacitor-native-surface": "^9.1.1",
     "@googlemaps/js-api-loader": "^2.0.2",
     "@googlemaps/markerclusterer": "^2.6.2",
     "@types/google.maps": "^3.58.1"
