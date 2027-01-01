@@ -38,6 +38,11 @@ function isCaptureEligible(el: Element): boolean {
   if (!(el instanceof HTMLElement)) {
     return false;
   }
+  // `pointer-events` is inherited, so the element's own computed value already reflects
+  // ancestors. A child can re-enable it (`pointer-events: auto`) under a `none` wrapper.
+  if (window.getComputedStyle(el).pointerEvents === 'none') {
+    return false;
+  }
   let current: HTMLElement | null = el;
   while (current && current !== document.documentElement) {
     const style = window.getComputedStyle(current);
@@ -45,9 +50,6 @@ function isCaptureEligible(el: Element): boolean {
       return false;
     }
     if (parseFloat(style.opacity || '1') <= 0.05) {
-      return false;
-    }
-    if (style.pointerEvents === 'none') {
       return false;
     }
     current = current.parentElement;
