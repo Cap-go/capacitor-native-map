@@ -164,8 +164,8 @@ export interface StyleSpan {
 export interface NativeMapPluginConfig {
   /**
    * Compile in the Native Surface canvas mode (`NativeMapSurface` and `<native-map-canvas>`).
-   * Disabled by default. Run `bunx cap sync` and rebuild the native app after changing it.
-   * Nothing else to install: the sync hook adds the native code on iOS and Android.
+   * Disabled by default. Run `npx cap sync` and rebuild the native app after changing it.
+   * With Swift Package Manager and Gradle the sync hook adds the native code. CocoaPods also needs the `NativeSurface` subspec (see the README).
    * @default false
    */
   nativeSurface?: boolean;
