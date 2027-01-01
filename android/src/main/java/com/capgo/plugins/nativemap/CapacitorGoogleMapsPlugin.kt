@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 @CapacitorPlugin(
         name = "NativeMap",
@@ -35,7 +36,7 @@ import org.json.JSONObject
                 ],
 )
 class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
-    private var maps: HashMap<String, CapacitorNativeMapView> = HashMap()
+    private val maps = ConcurrentHashMap<String, CapacitorNativeMapView>()
     private var cachedTouchEvents: HashMap<String, MutableList<MotionEvent>> = HashMap()
     private val tag: String = "CAP-NATIVE-MAP"
     private var touchEnabled: HashMap<String, Boolean> = HashMap()
@@ -156,22 +157,28 @@ class CapacitorNativeMapPlugin : Plugin(), OnMapsSdkInitializedCallback {
 
             val config = NativeMapConfig(configObject)
 
-            if (maps.contains(id)) {
-                if (!forceCreate) {
-                    call.resolve()
-                    return
-                }
-
-                val oldMap = maps.remove(id)
-                oldMap?.destroy()
+            if (forceCreate) {
+                maps.remove(id)?.destroy()
             }
 
-            val toBack = call.getBoolean("toBack", false)!!
-            val newMap = CapacitorNativeMapView(id, config, this)
-            newMap.toBack = toBack
-            maps[id] = newMap
+            val map = maps[id] ?: CapacitorNativeMapView(id, config, this).also {
+                it.toBack = call.getBoolean("toBack", false)!!
+                maps[id] = it
+            }
 
-            call.resolve()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    map.awaitMapReady()
+                    if (maps[id] !== map) {
+                        throw NativeMapNotAvailable()
+                    }
+                    call.resolve()
+                } catch (e: NativeMapsError) {
+                    handleError(call, e)
+                } catch (e: Exception) {
+                    handleError(call, e)
+                }
+            }
         } catch (e: NativeMapsError) {
             handleError(call, e)
         } catch (e: Exception) {

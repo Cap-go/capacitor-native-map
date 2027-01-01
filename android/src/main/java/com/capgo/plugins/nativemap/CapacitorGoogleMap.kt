@@ -1,6 +1,7 @@
 package com.capgo.plugins.nativemap
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.*
 import android.location.Location
 import android.util.Log
@@ -11,20 +12,22 @@ import android.widget.FrameLayout
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
+import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.maps.*
 import com.google.android.gms.maps.GoogleMap.*
 import com.google.android.gms.maps.model.*
 import com.google.maps.android.clustering.Cluster
 import com.google.maps.android.clustering.ClusterManager
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import java.io.InputStream
 import java.net.URL
 
-class CapacitorNativeMapView(
+class CapacitorNativeMapView @JvmOverloads constructor(
         val id: String,
         val config: NativeMapConfig,
-        val delegate: CapacitorNativeMapPlugin
+        val delegate: CapacitorNativeMapPlugin,
+        context: Context = delegate.bridge.context,
+        initializeMaps: (Context) -> Int = { MapsInitializer.initialize(it) }
 ) :
         OnCameraIdleListener,
         OnCameraMoveStartedListener,
@@ -49,28 +52,36 @@ class CapacitorNativeMapView(
     private val markerIcons = HashMap<String, Bitmap>()
     private var clusterManager: ClusterManager<CapacitorNativeMapViewMarker>? = null
 
-    private val isReadyChannel = Channel<Boolean>()
+    private val mapReadyGate = MapReadyGate()
     private var debounceJob: Job? = null
     private var mapViewParent: FrameLayout? = null
+    private var isCreated = false
     private var isDestroyed = false
     var toBack: Boolean = false
     var isMapVisible: Boolean = true
     private var originalWebViewAlpha: Float? = null
 
     init {
-        val bridge = delegate.bridge
-
-        mapView = MapView(bridge.context, config.googleMapOptions)
+        // MapView queues callbacks indefinitely when Play services cannot initialize.
+        // Fail before registration so another create with the same ID can retry.
+        if (initializeMaps(context) != ConnectionResult.SUCCESS) throw NativeMapNotAvailable()
+        mapView = MapView(context, config.googleMapOptions)
         initMap()
     }
 
     private fun initMap() {
         CoroutineScope(Dispatchers.Main).launch {
+            if (isDestroyed) return@launch
             mapView.onCreate(null)
+            isCreated = true
             mapView.onStart()
             mapView.getMapAsync(this@CapacitorNativeMapView)
             mapView.setWillNotDraw(false)
-            isReadyChannel.receive()
+            try {
+                mapReadyGate.awaitReady()
+            } catch (_: NativeMapsError) {
+                return@launch
+            }
             render()
         }
     }
@@ -257,6 +268,7 @@ class CapacitorNativeMapView(
             val job =
                     CoroutineScope(Dispatchers.Main).launch {
                         isDestroyed = true
+                        mapReadyGate.completeFailed(NativeMapNotAvailable())
                         val bridge = delegate.bridge
 
                         val viewToRemove: View? =
@@ -268,7 +280,7 @@ class CapacitorNativeMapView(
                             ToBackCompositorHelper.onToBackMapDestroyed(bridge.webView, id)
                         }
                         NativeMapSurfaceSupport.detachGoogleMap(id)
-                        mapView.onDestroy()
+                        if (isCreated) mapView.onDestroy()
                         googleMap = null
                         clusterManager = null
                     }
@@ -1014,11 +1026,20 @@ class CapacitorNativeMapView(
     }
 
     fun onDestroy() {
-        mapView.onDestroy()
+        if (isDestroyed) return
+        isDestroyed = true
+        mapReadyGate.completeFailed(NativeMapNotAvailable())
+        if (isCreated) mapView.onDestroy()
+    }
+
+    suspend fun awaitMapReady() {
+        mapReadyGate.awaitReady()
+        if (isDestroyed) throw NativeMapNotAvailable()
     }
 
     override fun onMapReady(map: GoogleMap) {
         if (isDestroyed) {
+            mapReadyGate.completeFailed(NativeMapNotAvailable())
             return
         }
         googleMap = map
@@ -1029,13 +1050,7 @@ class CapacitorNativeMapView(
         data.put("mapId", this@CapacitorNativeMapView.id)
         delegate.notify("onMapReady", data)
 
-        CoroutineScope(Dispatchers.Main).launch {
-            if (isDestroyed) {
-                return@launch
-            }
-            isReadyChannel.send(true)
-            isReadyChannel.close()
-        }
+        mapReadyGate.completeReady()
     }
 
     @SuppressLint("PotentialBehaviorOverride")
